@@ -5,7 +5,7 @@
 import reflex as rx
 
 from app_reflex.componentes import (
-    menu_lateral, toast, cartao_stats, page_header,
+    toast, cartao_stats, page_header, layout_pagina,
 )
 from app_reflex.estados import DashboardState
 
@@ -112,75 +112,73 @@ def _bloco_movimento(tipo: str, itens: list) -> rx.Component:
 
 def dashboard() -> rx.Component:
     page = DashboardState
-    return rx.box(
-        menu_lateral(),
-        rx.box(
-            toast(),
-            rx.container(
-                rx.vstack(
-                    page_header("Dashboard", "Visao geral do controle de estoque", "layout-dashboard"),
-                    # Cards de resumo
-                    rx.grid(
-                        rx.foreach(
-                            [
-                                {"titulo": "Items em Cadastro", "campo": "total_itens", "icone": "package", "cor": "#3b82f6"},
-                                {"titulo": "Filiais", "campo": "total_filiais", "icone": "building-2", "cor": "#8b5cf6"},
-                                {"titulo": "Departamentos", "campo": "total_deptos", "icone": "layers", "cor": "#06b6d4"},
-                                {"titulo": "Saldo Tinta (L)", "campo": "saldo_litros", "icone": "droplets", "cor": "#059669"},
-                                {"titulo": "Saldo Toner/Cartucho (un)", "campo": "saldo_unidades", "icone": "boxes", "cor": "#f59e0b"},
-                            ],
-                            lambda c: cartao_stats(
-                                c["titulo"],
-                                DashboardState.stats[c["campo"]],
-                                c["icone"],
-                                c["cor"],
-                            ),
+    conteudo = rx.box(
+        toast(),
+        rx.container(
+            rx.vstack(
+                page_header("Dashboard", "Visao geral do controle de estoque", "layout-dashboard"),
+                # Cards de resumo
+                rx.grid(
+                    rx.foreach(
+                        [
+                            {"titulo": "Items em Cadastro", "campo": "total_itens", "icone": "package", "cor": "#3b82f6"},
+                            {"titulo": "Filiais", "campo": "total_filiais", "icone": "building-2", "cor": "#8b5cf6"},
+                            {"titulo": "Departamentos", "campo": "total_deptos", "icone": "layers", "cor": "#06b6d4"},
+                            {"titulo": "Saldo Tinta (L)", "campo": "saldo_litros", "icone": "droplets", "cor": "#059669"},
+                            {"titulo": "Saldo Toner/Cartucho (un)", "campo": "saldo_unidades", "icone": "boxes", "cor": "#f59e0b"},
+                        ],
+                        lambda c: cartao_stats(
+                            c["titulo"],
+                            DashboardState.stats[c["campo"]],
+                            c["icone"],
+                            c["cor"],
                         ),
-                        columns=rx.breakpoints({"base": "1", "sm": "2", "lg": "5"}),
-                        spacing="4",
-                        width="100%",
                     ),
-                    # Alertas
-                    rx.cond(
-                        DashboardState.alertas.length() > 0,
-                        rx.box(
-                            rx.hstack(
-                                rx.icon(tag="triangle-alert", width="1.125rem", height="1.125rem", color="#d97706"),
-                                rx.text("Alertas de estoque", font_size="0.875rem", font_weight="600", color="#92400e"),
-                                spacing="3",
-                            ),
-                            rx.vstack(
-                                rx.foreach(DashboardState.alertas, _card_alerta),
-                                spacing="0",
-                                width="100%",
-                                margin_top="0.75rem",
-                            ),
-                            padding="1.25rem",
-                            background="#fffbeb",
-                            border="1px solid #fde68a",
-                            border_radius="1rem",
-                            width="100%",
-                        ),
-                        rx.fragment(),
-                    ),
-                    # Ultimos movimentos
-                    rx.grid(
-                        _bloco_movimento("despacho", DashboardState.ult_despachos),
-                        _bloco_movimento("entrada", DashboardState.ult_entradas),
-                        columns=rx.breakpoints({"base": "1", "lg": "2"}),
-                        spacing="4",
-                        width="100%",
-                    ),
+                    columns=rx.breakpoints({"base": "1", "sm": "2", "lg": "5"}),
+                    spacing="4",
                     width="100%",
-                    spacing="6",
                 ),
-                padding=rx.breakpoints({"base": "1rem", "sm": "2rem"}),
-                max_width="80rem",
+                # Alertas
+                rx.cond(
+                    DashboardState.alertas.length() > 0,
+                    rx.box(
+                        rx.hstack(
+                            rx.icon(tag="triangle-alert", width="1.125rem", height="1.125rem", color="#d97706"),
+                            rx.text("Alertas de estoque", font_size="0.875rem", font_weight="600", color="#92400e"),
+                            spacing="3",
+                        ),
+                        rx.vstack(
+                            rx.foreach(DashboardState.alertas, _card_alerta),
+                            spacing="0",
+                            width="100%",
+                            margin_top="0.75rem",
+                        ),
+                        padding="1.25rem",
+                        background="#fffbeb",
+                        border="1px solid #fde68a",
+                        border_radius="1rem",
+                        width="100%",
+                    ),
+                    rx.fragment(),
+                ),
+                # Ultimos movimentos
+                rx.grid(
+                    _bloco_movimento("despacho", DashboardState.ult_despachos),
+                    _bloco_movimento("entrada", DashboardState.ult_entradas),
+                    columns=rx.breakpoints({"base": "1", "lg": "2"}),
+                    spacing="4",
+                    width="100%",
+                ),
+                width="100%",
+                spacing="6",
             ),
-            margin_left=rx.breakpoints({"base": "4rem", "sm": "16rem"}),
-            min_height="100vh",
-            background="#f8fafc",
+            padding=rx.breakpoints({"base": "1rem", "sm": "2rem"}),
+            max_width="80rem",
         ),
+        width="100%",
+    )
+    return rx.box(
+        layout_pagina(conteudo),
         on_mount=page.carregar,
         width="100%",
         min_height="100vh",
