@@ -70,3 +70,5 @@ resumo*
 .claude-flow/metrics/
 .claude-flow/policy/
 .claude-flow/security/
+.swarm/hnsw.index
+.swarm/hnsw.metadata.json
