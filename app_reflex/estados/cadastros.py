@@ -214,22 +214,15 @@ class CadastrosState(EstadoBase):
             self.notificar("Registro inválido.", "error")
             return
         tabela = str(tabela or "")
-        colunas = {"filiais": ("filial_id",), "departamentos": ("departamento_id",), "itens": ("item_id",)}
-        if tabela not in colunas:
+        if tabela not in ("filiais", "departamentos", "itens"):
             self.notificar("Tipo de registro inválido.", "error")
             return
-        coluna = colunas[tabela][0]
-        conn = db.get_conn()
         try:
-            total = conn.execute(f"SELECT COUNT(*) FROM despachos WHERE {coluna} = ?", (registro_id,)).fetchone()[0]
-            if tabela == "itens":
-                total += conn.execute("SELECT COUNT(*) FROM entradas WHERE item_id = ?", (registro_id,)).fetchone()[0]
+            total = db.contar_lancamentos(tabela, registro_id)
         except Exception:
             logger.exception("Erro ao consultar dependencias de %s id=%d", tabela, registro_id)
             self.notificar("Erro ao verificar os lançamentos do registro.", "error")
             return
-        finally:
-            conn.close()
         self.confirm_open = True
         self.confirm_tabela = tabela
         self.confirm_id = registro_id
