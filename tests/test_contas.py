@@ -146,6 +146,13 @@ class TestProtecaoDosEventos(BancoTemporario):
         with patch.dict(os.environ, {"RENDER": "true"}):
             self.assertFalse(pode())
 
+    def test_servidor_nao_sobe_no_render_sem_banco(self):
+        with patch.dict(os.environ, {"RENDER": "true"}), patch.object(db, "DATABASE_URL", ""):
+            with self.assertRaisesRegex(RuntimeError, "caracteres=0"):
+                db.conferir_banco_no_servidor()
+        with patch.dict(os.environ, {"RENDER": ""}), patch.object(db, "DATABASE_URL", ""):
+            db.conferir_banco_no_servidor()  # computador local: sem trava
+
     def test_evento_de_administrador_recusa_usuario_comum(self):
         from app_reflex.estados.estado_base import exige_login
         chamadas = []

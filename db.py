@@ -49,6 +49,19 @@ def usa_postgres():
     return bool(DATABASE_URL)
 
 
+def conferir_banco_no_servidor():
+    """No Render, sem banco, o app cairia no SQLite temporario: melhor nao subir.
+
+    A mensagem diz se a variavel existe e o tamanho, nunca o conteudo.
+    """
+    if no_servidor() and not usa_postgres():
+        bruto = os.environ.get("DATABASE_URL")
+        raise RuntimeError(
+            "DATABASE_URL nao definida no Render "
+            f"(existe={bruto is not None}, caracteres={len(bruto or '')}). Configure o banco."
+        )
+
+
 def no_servidor():
     """True no Render (ele define RENDER=true): ali o SQLite some a cada deploy."""
     return os.environ.get("RENDER", "").lower() == "true"
