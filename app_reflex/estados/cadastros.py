@@ -79,7 +79,7 @@ class CadastrosState(EstadoBase):
             self.notificar(f"Filial '{nome}' adicionada com sucesso!", "success")
         else:
             logger.info("Filial '%s' nao inserida (nome duplicado)", nome)
-            self.notificar(f"Ja existe uma filial com o nome '{nome}'.", "error")
+            self.notificar(f"Já existe uma filial com o nome '{nome}'.", "error")
         self._recarregar()
 
     # ---------------- Departamentos ----------------
@@ -101,7 +101,7 @@ class CadastrosState(EstadoBase):
             self.notificar(f"Departamento '{nome}' adicionado com sucesso!", "success")
         else:
             logger.info("Departamento '%s' nao inserido (nome duplicado)", nome)
-            self.notificar(f"Ja existe um departamento com o nome '{nome}'.", "error")
+            self.notificar(f"Já existe um departamento com o nome '{nome}'.", "error")
         self._recarregar()
 
     # ---------------- Itens ----------------
@@ -124,10 +124,10 @@ class CadastrosState(EstadoBase):
                 logger.warning(
                     "adicionar_item: estoque minimo invalido '%s'", minimo_str
                 )
-                self.notificar("Estoque minimo deve ser um numero.", "error")
+                self.notificar("Estoque mínimo deve ser um número.", "error")
                 return
             if minimo < 0:
-                self.notificar("Estoque minimo nao pode ser negativo.", "error")
+                self.notificar("Estoque mínimo não pode ser negativo.", "error")
                 return
 
         if not nome:
@@ -144,7 +144,7 @@ class CadastrosState(EstadoBase):
             self.notificar(f"Item '{nome}' adicionado com sucesso!", "success")
         else:
             logger.info("Item '%s' nao inserido (nome duplicado)", nome)
-            self.notificar(f"Ja existe um item com o nome '{nome}'.", "error")
+            self.notificar(f"Já existe um item com o nome '{nome}'.", "error")
         self._recarregar()
 
     # ---------------- Exclusao generica com cascata ----------------
@@ -172,19 +172,19 @@ class CadastrosState(EstadoBase):
             registro_id = int(registro_id)
         except (TypeError, ValueError):
             logger.warning("excluir: registro_id invalido %r", registro_id)
-            self.notificar("Registro invalido.", "error")
+            self.notificar("Registro inválido.", "error")
             return
 
         tabela = str(tabela or "")
         if tabela not in ("filiais", "departamentos", "itens"):
-            self.notificar("Tipo de registro invalido.", "error")
+            self.notificar("Tipo de registro inválido.", "error")
             return
 
         # Quantos lançamentos dependem deste registro?
         dep_tabelas = {
-            "filiais": ("despachos", "filial_id", "despacho(s)"),
-            "departamentos": ("despachos", "departamento_id", "despacho(s)"),
-            "itens": ("entradas", "item_id", "entrada(s)"),
+            "filiais": ("despachos", "filial_id", "envio(s)"),
+            "departamentos": ("despachos", "departamento_id", "envio(s)"),
+            "itens": ("entradas", "item_id", "lançamento(s)"),
         }
         dep_tabela, dep_col, dep_rotulo = dep_tabelas[tabela]
         conn = db.get_conn()
@@ -202,7 +202,7 @@ class CadastrosState(EstadoBase):
             logger.exception(
                 "Erro ao consultar dependencias de %s id=%d", tabela, registro_id
             )
-            self.notificar("Erro ao verificar dependencias do registro.", "error")
+            self.notificar("Erro ao verificar dependências do registro.", "error")
             return
         finally:
             conn.close()
@@ -233,12 +233,12 @@ class CadastrosState(EstadoBase):
             return
         if excluido:
             logger.info("%s '%s' (id=%d) excluido(a)", tabela, nome, registro_id)
-            self.notificar(f"'{nome}' excluido(a) com sucesso!", "success")
+            self.notificar(f"'{nome}' excluído(a) com sucesso!", "success")
         else:
             logger.info(
                 "%s id=%d nao encontrado para exclusao", tabela, registro_id
             )
-            self.notificar("Nao foi possivel excluir o registro.", "error")
+            self.notificar("Não foi possível excluir o registro.", "error")
         self._recarregar()
 
     @rx.event
@@ -267,7 +267,7 @@ class CadastrosState(EstadoBase):
                 "confirmar_exclusao_cascata: payload invalido tabela=%r rid=%d",
                 tabela, rid,
             )
-            self.notificar("Registro invalido para exclusao.", "error")
+            self.notificar("Registro inválido para exclusão.", "error")
             self._pending_payload = {}
             return
 
@@ -295,7 +295,7 @@ class CadastrosState(EstadoBase):
                 "Erro ao excluir %s '%s' (id=%d) em cascata", tabela, nome, rid
             )
             self.notificar(
-                "Erro ao excluir o registro e seus lancamentos.", "error"
+                "Erro ao excluir o registro e seus lançamentos.", "error"
             )
             return
         finally:
@@ -306,7 +306,7 @@ class CadastrosState(EstadoBase):
             tabela, nome, rid,
         )
         self.notificar(
-            f"'{nome}' e seus lançamentos foram excluidos com sucesso!", "success"
+            f"'{nome}' e seus lançamentos foram excluídos com sucesso!", "success"
         )
         self._pending_payload = {}
         self._recarregar()

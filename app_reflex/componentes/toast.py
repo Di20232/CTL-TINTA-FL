@@ -11,7 +11,7 @@ def _caixa(fundo, texto, borda, icone, cor_icone) -> rx.Component:
     return rx.box(
         rx.hstack(
             rx.icon(tag=icone, width="1rem", height="1rem", color=cor_icone),
-            rx.text(EstadoBase.msg, font_size="0.875rem", font_weight="500"),
+            rx.text(EstadoBase.msg, font_size="1rem", font_weight="500"),
             rx.button(
                 rx.icon(tag="x", width="1rem", height="1rem", color="currentColor"),
                 on_click=EstadoBase.limpar_msg,

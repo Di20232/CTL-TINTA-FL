@@ -63,7 +63,7 @@ class RelatoriosState(EstadoBase):
             self._aplicar({})
         except Exception:
             logger.exception("Erro ao carregar filtros em relatorios")
-            self.notificar("Erro ao carregar filtros de relatorio.", "error")
+            self.notificar("Erro ao carregar filtros do relatório.", "error")
 
     @rx.event
     def filtrar(self, form_data: dict):
@@ -84,13 +84,13 @@ class RelatoriosState(EstadoBase):
         if de_br:
             de_iso = db.to_iso(de_br)
             if not de_iso:
-                self.notificar("Data 'De' invalida.", "error")
+                self.notificar("Data 'De' inválida.", "error")
                 return
             filtro["de"] = de_iso
         if ate_br:
             ate_iso = db.to_iso(ate_br)
             if not ate_iso:
-                self.notificar("Data 'Ate' invalida.", "error")
+                self.notificar("Data 'Até' inválida.", "error")
                 return
             filtro["ate"] = ate_iso
         if filial and filial != "(Todas)":
@@ -111,7 +111,7 @@ class RelatoriosState(EstadoBase):
             self.total_qtd = 0
             self.total_ml = "0"
             self.total_unidades = 0
-            self.notificar("Erro ao consultar o relatorio. Tente novamente.", "error")
+            self.notificar("Erro ao consultar o relatório. Tente novamente.", "error")
 
     def _aplicar(self, filtro: dict):
         """Consulta e agrega os resultados do relatorio."""
@@ -169,13 +169,13 @@ class RelatoriosState(EstadoBase):
             if self.filtro_de:
                 iso = db.to_iso(self.filtro_de)
                 if not iso:
-                    self.notificar("Data 'De' invalida. Corrija antes de exportar.", "error")
+                    self.notificar("Data 'De' inválida. Corrija antes de exportar.", "error")
                     return
                 filtro["de"] = iso
             if self.filtro_ate:
                 iso = db.to_iso(self.filtro_ate)
                 if not iso:
-                    self.notificar("Data 'Ate' invalida. Corrija antes de exportar.", "error")
+                    self.notificar("Data 'Até' inválida. Corrija antes de exportar.", "error")
                     return
                 filtro["ate"] = iso
             if self.filtro_filial and self.filtro_filial != "(Todas)":
@@ -189,7 +189,7 @@ class RelatoriosState(EstadoBase):
                 conteudo = gerar_csv_relatorio(filtro)
             except Exception:
                 logger.exception("Erro ao gerar CSV de relatorio")
-                self.notificar("Erro ao exportar relatorio para CSV.", "error")
+                self.notificar("Erro ao exportar o relatório para CSV.", "error")
                 return
             self.csv_pronto = conteudo
             return rx.download(

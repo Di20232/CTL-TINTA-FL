@@ -1,83 +1,31 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Pagina Estoque Atual — tabela com cores por saldo."""
+"""Pagina Estoque — saldo de cada item."""
 
 import reflex as rx
 
 from app_reflex.componentes import (
-    layout_pagina, toast, page_header, badge_tipo,
+    badge_tipo, bloco, celula, conteudo_pagina, layout_pagina, page_header, tabela, toast,
 )
+from app_reflex.componentes.estilos import FALTA, NORMAL, OK, TEXTO
 from app_reflex.estados import EstoqueState
 
 
-def _linha_estoque(item: dict) -> rx.Component:
-    """Linha da tabela de estoque. Vermelha quando saldo <= minimo (>0)."""
-    return rx.cond(
-        item["baixo"],
-        rx.table.row(
-            rx.table.cell(
-                rx.text(item["nome"], font_size="0.813rem", font_weight="500", color="#334155"),
-                padding="0.75rem 1rem",
-            ),
-            rx.table.cell(
-                badge_tipo(item["tipo"]),
-                padding="0.75rem 1rem",
-            ),
-            rx.table.cell(
-                rx.text(item["min_txt"], font_size="0.813rem", color="#b91c1c", text_align="center"),
-                padding="0.75rem 1rem",
-            ),
-            rx.table.cell(
-                rx.text(item["ent_txt"], font_size="0.813rem", color="#059669", text_align="center"),
-                padding="0.75rem 1rem",
-            ),
-            rx.table.cell(
-                rx.text(item["sai_txt"], font_size="0.813rem", color="#c02626", text_align="center"),
-                padding="0.75rem 1rem",
-            ),
-            rx.table.cell(
-                rx.text(item["qtd_txt"], font_size="0.813rem", font_weight="700", color="#b91c1c", text_align="center"),
-                padding="0.75rem 1rem",
-            ),
-            rx.table.cell(
-                rx.badge("Estoque Baixo", variant="solid", color_scheme="red", font_size="0.688rem"),
-                padding="0.75rem 1rem",
-            ),
-            class_name="table-row",
-            background="#fef2f2",
+def _linha(item: dict) -> rx.Component:
+    """Fundo vermelho claro e texto "Repor" quando o saldo chega ao minimo."""
+    return rx.table.row(
+        celula(item["nome"], font_weight="600"),
+        rx.table.cell(badge_tipo(item["tipo"]), padding="0.75rem"),
+        celula(item["min_txt"]),
+        celula(item["ent_txt"], color=OK),
+        celula(item["sai_txt"], color=FALTA),
+        celula(item["qtd_txt"], font_weight="700"),
+        celula(
+            rx.cond(item["baixo"], "Repor", "Em dia"),
+            font_weight="700",
+            color=rx.cond(item["baixo"], FALTA, OK),
         ),
-        rx.table.row(
-            rx.table.cell(
-                rx.text(item["nome"], font_size="0.813rem", font_weight="500", color="#334155"),
-                padding="0.75rem 1rem",
-            ),
-            rx.table.cell(
-                badge_tipo(item["tipo"]),
-                padding="0.75rem 1rem",
-            ),
-            rx.table.cell(
-                rx.text(item["min_txt"], font_size="0.813rem", color="#64748b", text_align="center"),
-                padding="0.75rem 1rem",
-            ),
-            rx.table.cell(
-                rx.text(item["ent_txt"], font_size="0.813rem", color="#059669", text_align="center"),
-                padding="0.75rem 1rem",
-            ),
-            rx.table.cell(
-                rx.text(item["sai_txt"], font_size="0.813rem", color="#c02626", text_align="center"),
-                padding="0.75rem 1rem",
-            ),
-            rx.table.cell(
-                rx.text(item["qtd_txt"], font_size="0.813rem", font_weight="700", color="#1e293b", text_align="center"),
-                padding="0.75rem 1rem",
-            ),
-            rx.table.cell(
-                rx.text("OK", font_size="0.75rem", color="#10b981", font_weight="600"),
-                padding="0.75rem 1rem",
-            ),
-            class_name="table-row",
-            background="transparent",
-        ),
+        background=rx.cond(item["baixo"], "#fdecea", "transparent"),
     )
 
 
@@ -85,67 +33,26 @@ def estoque() -> rx.Component:
     page = EstoqueState
     conteudo = rx.box(
         toast(),
-        rx.container(
-            rx.vstack(
-                page_header("Estoque Atual", "Situacao dos itens de suprimento", "boxes"),
-                # Resumo rapido responsivo
-                rx.hstack(
-                    rx.text(
-                        f"{page.total_itens} item(s) em cadastro",
-                        font_size="0.875rem",
-                        color="#475569",
-                    ),
-                    rx.text(
-                        f"{page.total_litros} L de tinta | {page.total_unidades} un em toner/cartucho",
-                        font_size="0.875rem",
-                        color="#475569",
-                    ),
-                    spacing="3",
-                    align="center",
-                    width="100%",
-                    wrap="wrap",
-                    margin_bottom="1rem",
+        conteudo_pagina(
+            page_header("Estoque", "Saldo de cada item"),
+            rx.flex(
+                rx.text(f"{page.total_itens} item(s) cadastrados", font_size=NORMAL, color=TEXTO),
+                rx.text(
+                    f"{page.total_litros} L de tinta e {page.total_unidades} un de toner e cartucho",
+                    font_size=NORMAL, color=TEXTO,
                 ),
-                # Tabela
-                rx.box(
-                    rx.cond(
-                        page.estoque.length() > 0, # type: ignore
-                        rx.table.root(
-                            rx.table.header(
-                                rx.table.row(
-                                    *[
-                                        rx.table.column_header_cell(t, padding="0.75rem 1rem", font_size="0.688rem", color="#94a3b8", text_align="center")
-                                        for t in ["Item", "Tipo", "Minimo", "Entradas", "Saidas", "Saldo", "Status"]
-                                    ]
-                                )
-                            ),
-                            rx.table.body(
-                                rx.foreach(page.estoque, _linha_estoque)
-                            ),
-                            width="100%",
-                            size="2",
-                        ),
-                        rx.text("Nenhum item cadastrado ainda.", font_size="0.875rem", color="#94a3b8", padding="0.75rem 1rem"),
-                    ),
-                    padding="1.5rem",
-                    background="white",
-                    border="1px solid #f1f5f9",
-                    border_radius="1rem",
-                    box_shadow="0 1px 2px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.06)",
-                    width="100%",
-                    overflow_x="auto",
-                ),
-                width="100%",
-                spacing="6",
+                column_gap="1.5rem",
+                wrap="wrap",
             ),
-            padding="2rem",
-            max_width="80rem",
+            bloco(
+                tabela(
+                    ["Item", "Tipo", "Mínimo", "Entradas", "Saídas", "Saldo", "Situação"],
+                    rx.foreach(page.estoque, _linha),
+                    "Nenhum item cadastrado ainda. Cadastre o primeiro em Cadastros.",
+                    page.estoque.length() > 0,  # type: ignore
+                ),
+            ),
         ),
         width="100%",
     )
-    return rx.box(
-        layout_pagina(conteudo),
-        on_mount=page.carregar,
-        width="100%",
-        min_height="100vh",
-    )
+    return rx.box(layout_pagina(conteudo, "/estoque"), on_mount=page.carregar, width="100%")

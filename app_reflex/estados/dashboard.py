@@ -49,4 +49,4 @@ class DashboardState(EstadoBase):
                 e["unidade"] = unidade_do_tipo(e["tipo"])
         except Exception:
             logger.exception("Erro ao carregar dados do dashboard")
-            self.notificar("Erro ao carregar dados do dashboard.", "error")
+            self.notificar("Erro ao carregar a tela inicial.", "error")

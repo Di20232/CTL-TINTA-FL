@@ -78,7 +78,7 @@ class EntradaState(EstadoBase):
             logger.warning(
                 "Tentativa de entrada com item invalido: item_id=%s", item_id
             )
-            self.notificar("Selecione um item valido.", "error")
+            self.notificar("Selecione um item válido.", "error")
             return
 
         qtd, err = validar_quantidade(qtd_str, item["tipo"])
@@ -99,13 +99,13 @@ class EntradaState(EstadoBase):
                     "Valor unitario invalido para item %s: %r (%s)",
                     item.get("nome"), valor_str, exc,
                 )
-                self.notificar("Valor unitario invalido.", "error")
+                self.notificar("Valor unitário inválido.", "error")
                 return
             if not math.isfinite(valor):
-                self.notificar("Valor unitario invalido.", "error")
+                self.notificar("Valor unitário inválido.", "error")
                 return
             if valor < 0:
-                self.notificar("Valor unitario nao pode ser negativo.", "error")
+                self.notificar("Valor unitário não pode ser negativo.", "error")
                 return
 
         try:
@@ -121,14 +121,14 @@ class EntradaState(EstadoBase):
                 "Erro ao registrar entrada (item_id=%s, qtd=%s, valor=%s)",
                 item["id"], qtd, valor,
             )
-            self.notificar("Erro ao registrar entrada. Contate o suporte.", "error")
+            self.notificar("Erro ao registrar o recebimento. Contate o suporte.", "error")
             return
 
         logger.info(
             "Entrada registrada: item=%s (id=%s) qtd=%s valor=%s fornecedor=%s",
             item.get("nome"), item["id"], qtd, valor, fornecedor,
         )
-        self.notificar("Entrada registrada com sucesso!", "success")
+        self.notificar("Recebimento registrado!", "success")
         self.form_versao += 1
         try:
             # Recarrega tabela (com texto de quantidade ja formatado por unidade)

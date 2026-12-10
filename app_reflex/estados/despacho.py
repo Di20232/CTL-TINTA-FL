@@ -67,7 +67,7 @@ class DespachoState(EstadoBase):
             self.dados_pendentes = {}
         except Exception:
             logger.exception("Erro ao carregar dados para despacho")
-            self.notificar("Erro ao carregar dados para despacho.", "error")
+            self.notificar("Erro ao carregar os dados de envio.", "error")
 
     @rx.event
     def mudar_data(self, valor: str):
@@ -99,7 +99,7 @@ class DespachoState(EstadoBase):
 
             data_iso = db.to_iso(data_br)
             if not data_iso:
-                self.notificar("Data invalida. Use o formato dd/mm/aaaa.", "error")
+                self.notificar("Data inválida. Use o formato dd/mm/aaaa.", "error")
                 return
 
             filial = next((f for f in self.filiais if str(f["id"]) == filial_id), None)
@@ -144,9 +144,9 @@ class DespachoState(EstadoBase):
                     "observacao": observacao,
                 }
                 self.notificar(
-                    f"ATENCAO: saldo de '{item['nome']}' e {self.saldo_txt}, "
-                    f"despachando {qtd} {self.unidade}. "
-                    f"Estoque ficara negativo. Confirme o despacho.",
+                    f"Atenção: o saldo de '{item['nome']}' é {self.saldo_txt} "
+                    f"e o envio é de {qtd} {self.unidade}. "
+                    f"O estoque ficará negativo. Confirme o envio.",
                     "warning",
                 )
                 return
@@ -158,12 +158,12 @@ class DespachoState(EstadoBase):
                 )
             except Exception as e:
                 logger.exception("Erro ao salvar despacho")
-                self.notificar("Erro ao registrar despacho no banco de dados.", "error")
+                self.notificar("Erro ao registrar o envio no banco de dados.", "error")
                 return
             self._pos_salvar()
         except Exception as exc:
             logger.exception("Falha inesperada em salvar despacho: %s", exc)
-            self.notificar("Erro inesperado ao salvar despacho.", "error")
+            self.notificar("Erro inesperado ao salvar o envio.", "error")
 
     @rx.event
     def confirmar(self):
@@ -176,7 +176,7 @@ class DespachoState(EstadoBase):
 
             data_iso = db.to_iso(pend["data"])
             if not data_iso:
-                self.notificar("Data invalida. Use o formato dd/mm/aaaa.", "error")
+                self.notificar("Data inválida. Use o formato dd/mm/aaaa.", "error")
                 self.confirmacao_pendente = False
                 return
 
@@ -187,12 +187,12 @@ class DespachoState(EstadoBase):
                 pend["quantidade"], item["tipo"] if item else "Toner"
             )
             if err:
-                self.notificar("Quantidade invalida no despacho pendente.", "error")
+                self.notificar("Quantidade inválida no envio pendente.", "error")
                 self.confirmacao_pendente = False
                 return
 
             if filial is None or depto is None or item is None or qtd <= 0:
-                self.notificar("Dados invalidos no despacho pendente.", "error")
+                self.notificar("Dados inválidos no envio pendente.", "error")
                 self.confirmacao_pendente = False
                 return
 
@@ -204,25 +204,25 @@ class DespachoState(EstadoBase):
                 )
             except Exception as e:
                 logger.exception("Erro ao confirmar despacho negativo no banco")
-                self.notificar("Erro ao confirmar despacho no banco de dados.", "error")
+                self.notificar("Erro ao confirmar o envio no banco de dados.", "error")
                 self.confirmacao_pendente = False
                 return
             self._pos_salvar()
         except Exception as exc:
             logger.exception("Falha inesperada ao confirmar despacho: %s", exc)
-            self.notificar("Erro inesperado ao confirmar despacho.", "error")
+            self.notificar("Erro inesperado ao confirmar o envio.", "error")
 
     @rx.event
     def cancelar(self):
         self.confirmacao_pendente = False
         self.dados_pendentes = {}
-        self.notificar("Despacho cancelado.", "info")
+        self.notificar("Envio cancelado.", "info")
 
     def _pos_salvar(self):
         """Apos registrar o despacho: notifica, recarrega tabela, limpa form."""
         self.confirmacao_pendente = False
         self.dados_pendentes = {}
-        self.notificar("Despacho registrado com sucesso!", "success")
+        self.notificar("Envio registrado!", "success")
         mapa = tipo_por_nome(self.itens)
         self.despachos = _rows_to_dicts(db.ultimos_despachos(100))
         for d in self.despachos:

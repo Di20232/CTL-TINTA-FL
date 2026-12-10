@@ -2,11 +2,12 @@
 # -*- coding: utf-8 -*-
 """Rotas e metadados das paginas (lista PAGINAS)."""
 
+# A ordem segue a frequencia de uso; as quatro primeiras ficam na barra do celular.
 PAGINAS = [
-    ("/", "Dashboard", "layout-dashboard"),
-    ("/entrada", "Entrada de Estoque", "package-plus"),
-    ("/despacho", "Despachar", "truck"),
-    ("/estoque", "Estoque Atual", "boxes"),
-    ("/relatorios", "Relatorios", "bar-chart-3"),
+    ("/", "Início", "house"),
+    ("/despacho", "Enviar", "truck"),
+    ("/entrada", "Receber", "package-plus"),
+    ("/estoque", "Estoque", "boxes"),
+    ("/relatorios", "Relatórios", "bar-chart-3"),
     ("/cadastros", "Cadastros", "settings"),
 ]

@@ -1,264 +1,75 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Pagina Cadastros — CRUD de filiais, departamentos e itens."""
+"""Pagina Cadastros — filiais, departamentos e itens."""
 
 import reflex as rx
 
 from app_reflex.componentes import (
-    layout_pagina, toast, page_header, badge_tipo,
+    badge_tipo, bloco, botao, botao_excluir, campo, celula, conteudo_pagina,
+    entrada_texto, layout_pagina, page_header, tabela, toast,
 )
+from app_reflex.componentes.estilos import LINHA, NORMAL, PAPEL, SUAVE, TEXTO
 from app_reflex.estados import CadastrosState
 
 
-def _bloco_cadastro_filial() -> rx.Component:
+def _bloco_nomes(titulo: str, rotulo: str, tabela_db: str, itens: list, ao_adicionar) -> rx.Component:
+    """Lista simples (filiais e departamentos): um campo de nome e a lixeira."""
     page = CadastrosState
-    return rx.box(
-        rx.hstack(
-            rx.box(
-                rx.icon(tag="building-2", width="1rem", height="1rem", color="#2563eb"),
-                width="2.25rem",
-                height="2.25rem",
-                border_radius="0.625rem",
-                background="#2563eb15",
-                display="flex",
-                align_items="center",
-                justify_content="center",
-            ),
-            rx.text("Filiais", font_size="0.875rem", font_weight="600", color="#1e293b"),
-            spacing="3",
-            align="center",
-        ),
-        rx.divider(margin_y="0.625rem"),
+    return bloco(
         rx.form.root(
-            rx.hstack(
-                rx.input(
-                    name="nome",
-                    placeholder="Nome da filial",
-                    required=True,
-                    flex="1",
-                    background="white",
-                    color="#1e293b",
-                ),
-                rx.button(
-                    rx.hstack(
-                        rx.icon(tag="plus", width="0.875rem", height="0.875rem"),
-                        rx.text("Adicionar", font_size="0.875rem"),
-                        spacing="2",
-                    ),
-                    type="submit",
-                    background="#2563eb",
-                    color="white",
-                    border_radius="0.75rem",
-                    padding="0.625rem 1.25rem",
-                    _hover={"background": "#1d4ed8"},
-                    font_weight="500",
-                ),
-                spacing="3",
-                width="100%",
+            rx.flex(
+                campo(rotulo, entrada_texto(name="nome", required=True)),
+                botao("Adicionar", "plus", type="submit", flex_shrink="0"),
+                gap="0.75rem",
+                align="end",
             ),
-            on_submit=page.adicionar_filial,
+            on_submit=ao_adicionar,
             reset_on_submit=True,
             width="100%",
         ),
-        rx.vstack(
+        rx.box(
             rx.foreach(
-                page.filiais,
-                lambda f: rx.hstack(
-                    rx.text(f["nome"], font_size="0.813rem", color="#334155"),
-                    rx.spacer(),
-                    rx.button(
-                        rx.icon(tag="trash-2", width="0.875rem", height="0.875rem", color="#f87171"),
-                        on_click=page.excluir("filiais", f["id"]),
-                        type="button",
-                        variant="ghost",
-                        color="#ef4444",
-                        padding="0.25rem",
-                        _hover={"bg": "#fef2f2", "color": "#dc2626"},
-                    ),
+                itens,
+                lambda i: rx.flex(
+                    rx.text(i["nome"], font_size=NORMAL, color=TEXTO),
+                    botao_excluir(i["nome"], page.excluir(tabela_db, i["id"])),
                     justify="between",
-                    width="100%",
-                    padding="0.4rem 0",
+                    align="center",
+                    gap="0.75rem",
+                    border_bottom=f"1px solid {LINHA}",
+                    padding="0.25rem 0",
                 ),
             ),
-            spacing="1",
-            width="100%",
             margin_top="0.75rem",
         ),
-        padding="1.25rem",
-        background="white",
-        border="1px solid #f1f5f9",
-        border_radius="1rem",
-        box_shadow="0 1px 2px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.06)",
-        width="100%",
+        titulo=titulo,
     )
 
 
-def _bloco_cadastro_depto() -> rx.Component:
+def _linha_item(i: dict) -> rx.Component:
     page = CadastrosState
-    return rx.box(
-        rx.hstack(
-            rx.box(
-                rx.icon(tag="layers", width="1rem", height="1rem", color="#06b6d4"),
-                width="2.25rem",
-                height="2.25rem",
-                border_radius="0.625rem",
-                background="#06b6d415",
-                display="flex",
-                align_items="center",
-                justify_content="center",
-            ),
-            rx.text("Departamentos", font_size="0.875rem", font_weight="600", color="#1e293b"),
-            spacing="3",
-            align="center",
-        ),
-        rx.divider(margin_y="0.625rem"),
-        rx.form.root(
-            rx.hstack(
-                rx.input(
-                    name="nome",
-                    placeholder="Nome do departamento",
-                    required=True,
-                    flex="1",
-                    background="white",
-                    color="#1e293b",
-                ),
-                rx.button(
-                    rx.hstack(
-                        rx.icon(tag="plus", width="0.875rem", height="0.875rem"),
-                        rx.text("Adicionar", font_size="0.875rem"),
-                        spacing="2",
-                    ),
-                    type="submit",
-                    background="#06b6d4",
-                    color="white",
-                    border_radius="0.75rem",
-                    padding="0.625rem 1.25rem",
-                    _hover={"background": "#0891b2"},
-                    font_weight="500",
-                ),
-                spacing="3",
-                width="100%",
-            ),
-            on_submit=page.adicionar_depto,
-            reset_on_submit=True,
-            width="100%",
-        ),
-        rx.vstack(
-            rx.foreach(
-                page.deptos,
-                lambda d: rx.hstack(
-                    rx.text(d["nome"], font_size="0.813rem", color="#334155"),
-                    rx.spacer(),
-                    rx.button(
-                        rx.icon(tag="trash-2", width="0.875rem", height="0.875rem", color="#f87171"),
-                        on_click=page.excluir("departamentos", d["id"]),
-                        type="button",
-                        variant="ghost",
-                        color="#ef4444",
-                        padding="0.25rem",
-                        _hover={"bg": "#fef2f2", "color": "#dc2626"},
-                    ),
-                    justify="between",
-                    width="100%",
-                    padding="0.4rem 0",
-                ),
-            ),
-            spacing="1",
-            width="100%",
-            margin_top="0.75rem",
-        ),
-        padding="1.25rem",
-        background="white",
-        border="1px solid #f1f5f9",
-        border_radius="1rem",
-        box_shadow="0 1px 2px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.06)",
-        width="100%",
+    return rx.table.row(
+        celula(i["nome"], font_weight="600"),
+        rx.table.cell(badge_tipo(i["tipo"]), padding="0.75rem"),
+        celula(i["min_txt"]),
+        rx.table.cell(botao_excluir(i["nome"], page.excluir("itens", i["id"])), padding="0.5rem"),
     )
 
 
-def _bloco_cadastro_item() -> rx.Component:
+def _bloco_itens() -> rx.Component:
     page = CadastrosState
-    return rx.box(
-        rx.hstack(
-            rx.box(
-                rx.icon(tag="package", width="1rem", height="1rem", color="#8b5cf6"),
-                width="2.25rem",
-                height="2.25rem",
-                border_radius="0.625rem",
-                background="#8b5cf615",
-                display="flex",
-                align_items="center",
-                justify_content="center",
-            ),
-            rx.text("Itens de Suprimento", font_size="0.875rem", font_weight="600", color="#1e293b"),
-            spacing="3",
-            align="center",
-        ),
-        rx.divider(margin_y="0.625rem"),
+    return bloco(
         rx.form.root(
             rx.grid(
-                rx.vstack(
-                    rx.text("Nome", font_size="0.75rem", font_weight="500", color="#64748b"),
-                    rx.input(
-                        name="nome",
-                        placeholder="Ex: Toner HP 12A",
-                        required=True,
-                        width="100%",
-                        background="white",
-                        color="#1e293b",
-                    ),
-                    align="start",
-                    spacing="2",
-                ),
-                rx.vstack(
-                    rx.text("Tipo", font_size="0.75rem", font_weight="500", color="#64748b"),
-                    rx.select(
-                        ["Toner", "Tinta", "Cartucho"],
-                        name="tipo",
-                        placeholder="Tipo",
-                        width="100%",
-                        default_value="Toner",
-                        css={"background": "white", "color": "#1e293b"},
-                    ),
-                    align="start",
-                    spacing="2",
-                ),
-                rx.vstack(
-                    rx.text("Estoque minimo", font_size="0.75rem", font_weight="500", color="#64748b"),
-                    rx.input(
-                        name="estoque_minimo",
-                        type="number",
-                        min=0,
-                        step=1,
-                        placeholder="Tinta: 1L | Toner: 5un",
-                        width="100%",
-                        background="white",
-                        color="#1e293b",
-                    ),
-                    rx.text("Deixe vazio para usar padrão", font_size="0.688rem", color="#94a3b8"),
-                    align="start",
-                    spacing="2",
-                ),
-                rx.vstack(
-                    rx.button(
-                        rx.hstack(
-                            rx.icon(tag="plus", width="0.875rem", height="0.875rem"),
-                            rx.text("Adicionar Item", font_size="0.875rem"),
-                            spacing="2",
-                        ),
-                        type="submit",
-                        background="#8b5cf6",
-                        color="white",
-                        border_radius="0.75rem",
-                        padding="0.625rem 1.25rem",
-                        _hover={"background": "#7c3aed"},
-                        font_weight="500",
-                        width="100%",
-                    ),
-                    align="start",
-                    spacing="2",
-                ),
-                columns=rx.breakpoints({"initial": "1", "sm": "2", "lg": "4"}),
+                campo("Nome", entrada_texto(name="nome", placeholder="Ex: Toner HP 12A", required=True)),
+                campo("Tipo", rx.select(
+                    ["Toner", "Tinta", "Cartucho"], name="tipo", width="100%", default_value="Toner",
+                )),
+                campo("Estoque mínimo", entrada_texto(
+                    name="estoque_minimo", type="number", min=0, step=1,
+                ), dica="Vazio usa o padrão: tinta 1 L, toner 5 un"),
+                rx.flex(botao("Adicionar item", "plus", type="submit", width="100%"), align="center"),
+                columns=rx.breakpoints(initial="1", sm="2", lg="4"),
                 spacing="4",
                 width="100%",
             ),
@@ -266,65 +77,26 @@ def _bloco_cadastro_item() -> rx.Component:
             reset_on_submit=True,
             width="100%",
         ),
-        rx.cond(
-            page.itens.length() > 0,
-            rx.table.root(
-                rx.table.header(
-                    rx.table.row(
-                        *[
-                            rx.table.column_header_cell(t, padding="0.75rem 1rem", font_size="0.688rem", color="#94a3b8", text_align="left")
-                            for t in ["Item", "Tipo", "Minimo", ""]
-                        ]
-                    )
-                ),
-                rx.table.body(
-                    rx.foreach(
-                        page.itens,
-                        lambda i: rx.table.row(
-                            rx.table.cell(rx.text(i["nome"], font_size="0.813rem", font_weight="500", color="#334155"), padding="0.75rem 1rem"),
-                            rx.table.cell(badge_tipo(i["tipo"]), padding="0.75rem 1rem"),
-                            rx.table.cell(rx.text(i["min_txt"], font_size="0.813rem", color="#64748b"), padding="0.75rem 1rem"),
-                            rx.table.cell(
-                                rx.button(
-                                    rx.icon(tag="trash-2", width="0.875rem", height="0.875rem", color="#f87171"),
-                                    on_click=page.excluir("itens", i["id"]),
-                                    type="button",
-                                    variant="ghost",
-                                    color="#ef4444",
-                                    padding="0.25rem",
-                                    _hover={"bg": "#fef2f2", "color": "#dc2626"},
-                                ),
-                                padding="0.75rem 1rem",
-                            ),
-                            class_name="table-row",
-                        )
-                    )
-                ),
-                width="100%",
-                size="2",
+        rx.box(
+            tabela(
+                ["Item", "Tipo", "Mínimo", "Excluir"],
+                rx.foreach(page.itens, _linha_item),
+                "Nenhum item cadastrado ainda. Use os campos acima.",
+                page.itens.length() > 0,
             ),
-            rx.text("Nenhum item cadastrado ainda.", font_size="0.875rem", color="#94a3b8", padding="0.75rem 1rem"),
+            margin_top="1rem",
+            width="100%",
         ),
-        padding="1.25rem",
-        background="white",
-        border="1px solid #f1f5f9",
-        border_radius="1rem",
-        box_shadow="0 1px 2px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.06)",
-        width="100%",
+        titulo="Itens de suprimento",
     )
 
 
 def _dialog_exclusao() -> rx.Component:
-    """Dialogo de confirmacao para excluir registro com lançamentos vinculados."""
+    """Toda exclusao passa por aqui."""
     page = CadastrosState
     return rx.alert_dialog.root(
         rx.alert_dialog.content(
-            rx.alert_dialog.title(
-                "Excluir registro?",
-                font_size="1.125rem",
-                font_weight="700",
-                color="#1e293b",
-            ),
+            rx.alert_dialog.title("Excluir registro?", color=TEXTO),
             rx.alert_dialog.description(
                 rx.cond(
                     page.confirm_total > 0,
@@ -333,34 +105,27 @@ def _dialog_exclusao() -> rx.Component:
                     f"esses lançamentos. Deseja continuar?",
                     f"Excluir '{page.confirm_nome}'? Não dá para desfazer.",
                 ),
-                font_size="0.875rem",
-                color="#475569",
+                font_size=NORMAL,
+                color=SUAVE,
                 margin_top="0.5rem",
             ),
-            rx.hstack(
+            rx.flex(
                 rx.alert_dialog.cancel(
-                    rx.button(
-                        "Cancelar",
-                        on_click=page.cancelar_exclusao,
-                        variant="soft",
-                        color_scheme="gray",
-                    )
+                    botao("Cancelar", variante="secundario", on_click=page.cancelar_exclusao)
                 ),
                 rx.alert_dialog.action(
-                    rx.button(
+                    botao(
                         rx.cond(page.confirm_total > 0, "Excluir tudo", "Excluir"),
+                        variante="perigo",
                         on_click=page.confirmar_exclusao_cascata,
-                        background="#dc2626",
-                        color="white",
-                        _hover={"background": "#b91c1c"},
                     )
                 ),
-                spacing="3",
+                gap="0.75rem",
                 justify="end",
                 margin_top="1.25rem",
-                width="100%",
             ),
             max_width="26rem",
+            background=PAPEL,
         ),
         open=page.confirm_open,
         on_open_change=page.cancelar_exclusao,
@@ -370,29 +135,19 @@ def _dialog_exclusao() -> rx.Component:
 def cadastros() -> rx.Component:
     page = CadastrosState
     conteudo = rx.box(
-            toast(),
-            _dialog_exclusao(),
-            rx.container(
-                rx.vstack(
-                    page_header("Cadastros", "Gerencie filiais, departamentos e itens", "settings"),
-                    rx.grid(
-                        _bloco_cadastro_filial(),
-                        _bloco_cadastro_depto(),
-                        columns=rx.breakpoints({"initial": "1", "lg": "2"}),
-                        spacing="4",
-                        width="100%",
-                    ),
-                    _bloco_cadastro_item(),
-                    width="100%",
-                    spacing="6",
-                ),
-                padding=rx.breakpoints({"initial": "1rem", "sm": "2rem"}),
-                max_width="80rem",
+        toast(),
+        _dialog_exclusao(),
+        conteudo_pagina(
+            page_header("Cadastros", "Filiais, departamentos e itens"),
+            rx.grid(
+                _bloco_nomes("Filiais", "Nome da filial", "filiais", page.filiais, page.adicionar_filial),
+                _bloco_nomes("Departamentos", "Nome do departamento", "departamentos", page.deptos, page.adicionar_depto),
+                columns=rx.breakpoints(initial="1", lg="2"),
+                spacing="4",
+                width="100%",
             ),
-        )
-    return rx.box(
-        layout_pagina(conteudo),
-        on_mount=page.carregar,
+            _bloco_itens(),
+        ),
         width="100%",
-        min_height="100vh",
     )
+    return rx.box(layout_pagina(conteudo, "/cadastros"), on_mount=page.carregar, width="100%")
