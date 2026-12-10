@@ -30,7 +30,12 @@ class EntrarState(EstadoBase):
         if contas.usuario_da_sessao(self.token):
             return rx.redirect("/")
         # no Render o primeiro administrador vem das variaveis de ambiente
-        self.primeiro_acesso = not db.usa_postgres() and contas.contar_usuarios() == 0
+        self.primeiro_acesso = self._pode_criar_primeiro_admin()
+
+    @staticmethod
+    def _pode_criar_primeiro_admin():
+        """So no computador local: no ar, o administrador vem das variaveis."""
+        return not db.usa_postgres() and not db.no_servidor() and contas.contar_usuarios() == 0
 
     def _abrir_sessao(self, usuario):
         self.token = contas.criar_sessao(usuario["id"])
@@ -53,7 +58,7 @@ class EntrarState(EstadoBase):
 
     @rx.event
     def criar_primeiro_admin(self, form_data: dict):
-        if db.usa_postgres() or contas.contar_usuarios():
+        if not self._pode_criar_primeiro_admin():
             self.primeiro_acesso = False
             self.erro = "O administrador já existe. Entre com login e senha."
             return
