@@ -156,19 +156,50 @@ class TestEstados(BancoTemporario):
         funcao_original(self.despacho_cls, "confirmar")(estado)
         self.assertEqual(estado.form_versao, 1)
 
-    def test_excluir_sem_vinculos_pede_confirmacao(self):
+    def estado_cadastros(self):
         estado = estado_simples(
-            self.cadastros_cls,
-            ("_fechar_confirmacao", "_excluir_sem_vinculos", "_nome_do_registro"),
+            self.cadastros_cls, ("_fechar_confirmacao", "_nome_do_registro", "_mudar_ativo"),
             filiais=[], deptos=[], itens=self.itens, confirm_open=False,
-            _pending_payload={},
+            confirm_tabela="", confirm_id=0, confirm_nome="", confirm_total=0,
+            _pending_payload={}, editar_tabela="", editar_id=0, editar_erro="",
         )
         estado._recarregar = lambda: None
+        return estado
+
+    def test_excluir_sem_vinculos_pede_confirmacao(self):
+        estado = self.estado_cadastros()
         funcao_original(self.cadastros_cls, "excluir")(estado, "itens", 1)
         self.assertTrue(estado.confirm_open)
         self.assertEqual(self.total("itens"), len(self.itens))
-        funcao_original(self.cadastros_cls, "confirmar_exclusao_cascata")(estado)
+        funcao_original(self.cadastros_cls, "confirmar_exclusao")(estado)
         self.assertEqual(self.total("itens"), len(self.itens) - 1)
+
+    def test_item_com_historico_e_desativado_sem_apagar_lancamentos(self):
+        self.entrada(5)
+        self.despacho(2)
+        estado = self.estado_cadastros()
+        funcao_original(self.cadastros_cls, "excluir")(estado, "itens", 1)
+        self.assertEqual(estado.confirm_total, 2)
+        funcao_original(self.cadastros_cls, "confirmar_exclusao")(estado)
+        self.assertEqual(self.total("itens"), len(self.itens))
+        self.assertEqual((self.total("entradas"), self.total("despachos")), (1, 1))
+        self.assertNotIn(1, [i["id"] for i in db.listar_itens(so_ativos=True)])
+        self.assertEqual(len(db.relatorio_despachos({})), 1)
+        funcao_original(self.cadastros_cls, "reativar")(estado, "itens", 1)
+        self.assertIn(1, [i["id"] for i in db.listar_itens(so_ativos=True)])
+
+    def test_editar_item_troca_nome_e_minimo(self):
+        estado = self.estado_cadastros()
+        estado.editar_tabela, estado.editar_id = "itens", 1
+        salvar = funcao_original(self.cadastros_cls, "salvar_edicao")
+        salvar(estado, {"nome": "Tinta teste", "estoque_minimo": "3"})
+        self.assertIn("Já existe", estado.editar_erro)  # nome de outro item
+        salvar(estado, {"nome": "Toner novo", "estoque_minimo": "-1"})
+        self.assertIn("negativo", estado.editar_erro)
+        salvar(estado, {"nome": "Toner novo", "estoque_minimo": "3"})
+        item = next(i for i in db.listar_itens() if i["id"] == 1)
+        self.assertEqual((item["nome"], item["estoque_minimo"]), ("Toner novo", 3))
+        self.assertEqual(estado.editar_id, 0)
 
     def test_envio_aceita_nomes_e_data_do_seletor(self):
         estado = self.estado_despacho()

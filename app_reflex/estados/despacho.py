@@ -18,9 +18,9 @@ from app_reflex.util_unidade import (
 logger = logging.getLogger(__name__)
 
 
-def _envios(itens):
+def _envios():
     """Ultimos envios prontos para a tabela (inclui os estornados, marcados)."""
-    mapa = tipo_por_nome(itens)
+    mapa = tipo_por_nome(db.listar_itens())  # todos: historico inclui desativados
     envios = _rows_to_dicts(db.ultimos_despachos(100))
     for d in envios:
         tipo = mapa.get(str(d["item"]).lower(), "Toner")
@@ -83,10 +83,10 @@ class DespachoState(EstadoBase):
     @rx.event
     def carregar(self):
         try:
-            self.filiais = _rows_to_dicts(db.listar("filiais"))
-            self.deptos = _rows_to_dicts(db.listar("departamentos"))
-            self.itens = _rows_to_dicts(db.listar_itens())
-            self.despachos = _envios(self.itens)
+            self.filiais = _rows_to_dicts(db.listar("filiais", so_ativos=True))
+            self.deptos = _rows_to_dicts(db.listar("departamentos", so_ativos=True))
+            self.itens = _rows_to_dicts(db.listar_itens(so_ativos=True))
+            self.despachos = _envios()
             self.data = db.hoje()
             self.confirmacao_pendente = False
             self.dados_pendentes = {}
@@ -261,7 +261,7 @@ class DespachoState(EstadoBase):
             if not db.estornar("despachos", int(registro_id)):
                 self.notificar("Esse envio já estava estornado.", "info")
                 return
-            self.despachos = _envios(self.itens)
+            self.despachos = _envios()
             self.notificar("Envio estornado: o saldo voltou ao estoque.", "success")
             item = self._item_por_id(self.item_id)
             if item:
@@ -277,7 +277,7 @@ class DespachoState(EstadoBase):
         self.notificar(f"Envio registrado para {filial_nome}.", "success")
         self.desfazer_tabela = "despachos"
         self.desfazer_id = novo_id
-        self.despachos = _envios(self.itens)
+        self.despachos = _envios()
         self.data = db.hoje()
         self.quantidade = ""
         self.item_id = ""

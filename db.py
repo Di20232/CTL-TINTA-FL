@@ -43,23 +43,33 @@ def get_conn():
     return conn
 
 
-def _migrar_estorno(conn):
-    """Acrescenta estornado_em a bancos antigos, copiando o arquivo antes se houver dados."""
+# Colunas acrescentadas depois da primeira versao do banco
+COLUNAS_NOVAS = [
+    ("entradas", "estornado_em", "TEXT"),
+    ("despachos", "estornado_em", "TEXT"),
+    ("filiais", "ativo", "INTEGER NOT NULL DEFAULT 1"),
+    ("departamentos", "ativo", "INTEGER NOT NULL DEFAULT 1"),
+    ("itens", "ativo", "INTEGER NOT NULL DEFAULT 1"),
+]
+
+
+def _migrar(conn):
+    """Acrescenta as colunas que faltam, copiando o arquivo antes se houver dados."""
     faltam = [
-        t for t in ("entradas", "despachos")
-        if "estornado_em" not in [c[1] for c in conn.execute(f"PRAGMA table_info({t})")]
+        (t, c, tipo) for t, c, tipo in COLUNAS_NOVAS
+        if c not in [col[1] for col in conn.execute(f"PRAGMA table_info({t})")]
     ]
     if not faltam:
         return
-    if any(conn.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in faltam):
+    if any(conn.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t, _, _ in faltam):
         carimbo = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-        copia = sqlite3.connect(f"{DB_PATH}.bak-antes-estorno-{carimbo}")
+        copia = sqlite3.connect(f"{DB_PATH}.bak-antes-migracao-{carimbo}")
         try:
             conn.backup(copia)
         finally:
             copia.close()
-    for t in faltam:
-        conn.execute(f"ALTER TABLE {t} ADD COLUMN estornado_em TEXT")
+    for t, c, tipo in faltam:
+        conn.execute(f"ALTER TABLE {t} ADD COLUMN {c} {tipo}")
 
 
 def init_db():
@@ -121,7 +131,7 @@ def init_db():
             BEGIN SELECT RAISE(ABORT, 'item: estoque minimo negativo'); END;
             """
         )
-        _migrar_estorno(conn)
+        _migrar(conn)
         conn.commit()
     except sqlite3.Error:
         logger.exception("Erro ao inicializar o banco de dados em %s", DB_PATH)
@@ -216,12 +226,13 @@ def saldo_itens():
         conn.close()
 
 
-def listar(tabela):
-    """Retorna todas as linhas de uma tabela simples (filiais/departamentos)."""
+def listar(tabela, so_ativos=False):
+    """Linhas de filiais/departamentos. so_ativos: so os que aparecem no Enviar."""
     _validar_tabela(tabela)
     conn = get_conn()
     try:
-        rows = conn.execute(f"SELECT id, nome FROM {tabela} ORDER BY nome").fetchall()
+        filtro = " WHERE ativo = 1" if so_ativos else ""
+        rows = conn.execute(f"SELECT id, nome, ativo FROM {tabela}{filtro} ORDER BY nome").fetchall()
         return rows
     except Exception:
         logger.exception("Erro ao listar tabela %r", tabela)
@@ -230,12 +241,13 @@ def listar(tabela):
         conn.close()
 
 
-def listar_itens():
-    """Retorna todos os itens com id, nome, tipo, estoque_minimo."""
+def listar_itens(so_ativos=False):
+    """Itens com id, nome, tipo, estoque_minimo e ativo."""
     conn = get_conn()
     try:
+        filtro = " WHERE ativo = 1" if so_ativos else ""
         rows = conn.execute(
-            "SELECT id, nome, tipo, estoque_minimo FROM itens ORDER BY nome"
+            f"SELECT id, nome, tipo, estoque_minimo, ativo FROM itens{filtro} ORDER BY nome"
         ).fetchall()
         return rows
     except Exception:
@@ -333,6 +345,42 @@ def excluir(tabela, item_id):
     except Exception:
         logger.exception("Erro inesperado ao excluir de %r (id=%s)", tabela, item_id)
         return False
+    finally:
+        conn.close()
+
+
+def atualizar(tabela, registro_id, nome, estoque_minimo=None):
+    """Troca o nome (e o minimo, em itens). False se o nome ja existe ou o id nao."""
+    if tabela not in ("filiais", "departamentos", "itens"):
+        raise ValueError(f"Tabela invalida: {tabela!r}")
+    if not str(nome or "").strip():
+        raise ValueError("Nome vazio")
+    campos, valores = ["nome = ?"], [nome.strip()]
+    if tabela == "itens" and estoque_minimo is not None:
+        _validar_numero(estoque_minimo, "Estoque minimo", minimo=0)
+        campos.append("estoque_minimo = ?")
+        valores.append(estoque_minimo)
+    conn = get_conn()
+    try:
+        cur = conn.execute(f"UPDATE {tabela} SET {', '.join(campos)} WHERE id = ?", (*valores, registro_id))
+        conn.commit()
+        return cur.rowcount == 1
+    except sqlite3.IntegrityError as exc:
+        logger.warning("Nome duplicado ao atualizar %r id=%s: %s", tabela, registro_id, exc)
+        return False
+    finally:
+        conn.close()
+
+
+def definir_ativo(tabela, registro_id, ativo):
+    """Desativa (some do Enviar e Receber, fica no historico) ou reativa."""
+    if tabela not in ("filiais", "departamentos", "itens"):
+        raise ValueError(f"Tabela invalida: {tabela!r}")
+    conn = get_conn()
+    try:
+        cur = conn.execute(f"UPDATE {tabela} SET ativo = ? WHERE id = ?", (1 if ativo else 0, registro_id))
+        conn.commit()
+        return cur.rowcount == 1
     finally:
         conn.close()
 
@@ -463,7 +511,7 @@ def estoque_atual():
             """SELECT i.id, i.nome, i.tipo, i.estoque_minimo,
                       COALESCE((SELECT SUM(quantidade) FROM entradas WHERE item_id=i.id AND estornado_em IS NULL), 0) AS ent,
                       COALESCE((SELECT SUM(quantidade) FROM despachos WHERE item_id=i.id AND estornado_em IS NULL), 0) AS sai
-               FROM itens i ORDER BY i.nome"""
+               FROM itens i WHERE i.ativo = 1 ORDER BY i.nome"""
         ).fetchall()
 
         result = []
@@ -547,7 +595,7 @@ def dashboard_stats():
                       COALESCE((SELECT SUM(quantidade) FROM entradas WHERE item_id=i.id AND estornado_em IS NULL), 0) -
                       COALESCE((SELECT SUM(quantidade) FROM despachos WHERE item_id=i.id AND estornado_em IS NULL), 0) AS saldo
                FROM itens i
-               WHERE i.estoque_minimo > 0"""
+               WHERE i.estoque_minimo > 0 AND i.ativo = 1"""
         ).fetchall():
             if i["saldo"] <= i["estoque_minimo"]:
                 alertas.append(i)

@@ -16,9 +16,9 @@ from app_reflex.util_unidade import unidade_do_tipo, numero_br, validar_quantida
 logger = logging.getLogger(__name__)
 
 
-def _recebimentos(itens):
+def _recebimentos():
     """Ultimos recebimentos prontos para a tabela (inclui estornados, marcados)."""
-    mapa = tipo_por_nome(itens)
+    mapa = tipo_por_nome(db.listar_itens())  # todos: historico inclui desativados
     linhas = _rows_to_dicts(db.ultimas_entradas(100))
     for e in linhas:
         e["tipo"] = mapa.get(str(e["nome"]).lower(), "Toner")
@@ -50,8 +50,8 @@ class EntradaState(EstadoBase):
     @rx.event
     def carregar(self):
         try:
-            self.itens = _rows_to_dicts(db.listar_itens())
-            self.entradas = _recebimentos(self.itens)
+            self.itens = _rows_to_dicts(db.listar_itens(so_ativos=True))
+            self.entradas = _recebimentos()
             self.data = db.hoje()
             self.estorno_id = 0
             self.item_id = ""
@@ -92,7 +92,7 @@ class EntradaState(EstadoBase):
             if not db.estornar("entradas", int(registro_id)):
                 self.notificar("Esse recebimento já estava estornado.", "info")
                 return
-            self.entradas = _recebimentos(self.itens)
+            self.entradas = _recebimentos()
             self.saldo_txt = ""
             self.notificar("Recebimento estornado: o saldo foi ajustado.", "success")
         except Exception:
@@ -184,6 +184,6 @@ class EntradaState(EstadoBase):
         self.saldo_txt = ""
         self.unidade = "un"
         try:
-            self.entradas = _recebimentos(self.itens)
+            self.entradas = _recebimentos()
         except Exception:
             logger.exception("Falha ao recarregar tabela de entradas apos registro")

@@ -255,7 +255,7 @@ class TestEstorno(BancoTemporario):
         db.init_db()
         self.assertEqual(db.saldo_atual(1), 5)
         pasta = Path(db.DB_PATH)
-        self.assertEqual(len(list(pasta.parent.glob(pasta.name + ".bak-antes-estorno-*"))), 1)
+        self.assertEqual(len(list(pasta.parent.glob(pasta.name + ".bak-antes-migracao-*"))), 1)
 
 
 class TestCSV(BancoTemporario):
