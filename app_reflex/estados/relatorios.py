@@ -8,7 +8,7 @@ import logging
 import reflex as rx
 import db
 from app_reflex.estados._helpers import _rows_to_dicts
-from app_reflex.estados.estado_base import EstadoBase
+from app_reflex.estados.estado_base import EstadoBase, exige_login
 from app_reflex.util_unidade import (
     numero_br, tipo_por_nome,
     unidade_despacho_do_tipo, formatar_despacho,
@@ -49,26 +49,32 @@ class RelatoriosState(EstadoBase):
         return digitos
 
     @rx.event
+    @exige_login
     def set_filtro_de(self, valor: str):
         self.filtro_de = self._mascara_data(valor)
 
     @rx.event
+    @exige_login
     def set_filtro_ate(self, valor: str):
         self.filtro_ate = self._mascara_data(valor)
 
     @rx.event
+    @exige_login
     def set_filtro_filial(self, valor: str):
         self.filtro_filial = valor
 
     @rx.event
+    @exige_login
     def set_filtro_departamento(self, valor: str):
         self.filtro_departamento = valor
 
     @rx.event
+    @exige_login
     def set_filtro_item(self, valor: str):
         self.filtro_item = valor
 
     @rx.event
+    @exige_login
     def periodo(self, qual: str):
         """Atalhos: este mes ou mes passado, mantendo os outros filtros."""
         hoje = datetime.date.today()
@@ -115,6 +121,7 @@ class RelatoriosState(EstadoBase):
             self.notificar("Erro ao consultar o relatório. Tente novamente.", "error")
 
     @rx.event
+    @exige_login
     def carregar(self):
         try:
             self.filiais = _rows_to_dicts(db.listar("filiais"))
@@ -126,6 +133,7 @@ class RelatoriosState(EstadoBase):
             self.notificar("Erro ao carregar filtros do relatório.", "error")
 
     @rx.event
+    @exige_login
     def filtrar(self, form_data: dict):
         de_br = (form_data.get("de") or "").strip()
         ate_br = (form_data.get("ate") or "").strip()
@@ -190,6 +198,7 @@ class RelatoriosState(EstadoBase):
         self.agregados = [linha for _, linha in sorted(agreg, key=lambda x: x[0])]
 
     @rx.event
+    @exige_login
     def exportar_csv(self):
         """Gera o CSV filtrado e retorna evento de download."""
         try:

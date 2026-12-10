@@ -2,7 +2,9 @@
 # -*- coding: utf-8 -*-
 """
 Camada de acesso ao banco de dados — Controle de Tinta e Toner.
-Separada do app Tkinter para reutilização com Flask.
+
+Sem DATABASE_URL usa o arquivo SQLite ao lado deste modulo (uso local, iniciar.bat).
+Com DATABASE_URL usa PostgreSQL (Render + Neon). As funcoes sao as mesmas nos dois.
 """
 
 import os
@@ -13,6 +15,7 @@ import datetime
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 DB_PATH = os.path.join(BASE_DIR, "controle_suprimentos.db")
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 
 # Logger do módulo — WARNING por padrão; ERROR para exceções inesperadas.
 # O app hospedeiro (Tkinter/Flask) pode reconfigurar nível/formato via
@@ -22,6 +25,15 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s:%(lineno)d — %(message)s",
 )
 logger = logging.getLogger(__name__)
+
+try:  # psycopg so e necessario com DATABASE_URL; o uso local nao precisa dele
+    import psycopg
+    ERROS_INTEGRIDADE = (sqlite3.IntegrityError, psycopg.IntegrityError)
+    ERROS_BANCO = (sqlite3.Error, psycopg.Error)
+except ImportError:
+    psycopg = None
+    ERROS_INTEGRIDADE = (sqlite3.IntegrityError,)
+    ERROS_BANCO = (sqlite3.Error,)
 
 # Tabelas permitidas para operacoes por nome (anti SQL-injection por controle de tabela)
 TABELAS_VALIDAS = {"filiais", "departamentos", "itens", "entradas", "despachos"}
@@ -33,8 +45,69 @@ def _validar_tabela(tabela):
         raise ValueError(f"Tabela invalida: {tabela!r}")
 
 
+def usa_postgres():
+    return bool(DATABASE_URL)
+
+
+class _Linha(tuple):
+    """Linha do PostgreSQL que se comporta como sqlite3.Row: linha[0], linha["nome"], dict(linha)."""
+
+    def __new__(cls, valores, nomes):
+        linha = super().__new__(cls, valores)
+        linha._nomes = nomes
+        return linha
+
+    def __getitem__(self, chave):
+        if isinstance(chave, str):
+            chave = self._nomes.index(chave)
+        return super().__getitem__(chave)
+
+    def keys(self):
+        return list(self._nomes)
+
+
+def _fabrica_linhas(cursor):
+    nomes = tuple(c.name for c in cursor.description or ())
+    return lambda valores: _Linha(valores, nomes)
+
+
+class _ConexaoPg:
+    """Mesma interface que o resto do modulo usa da conexao sqlite3."""
+
+    def __init__(self, conn):
+        self._conn = conn
+
+    def execute(self, sql, params=()):
+        # o SQL deste modulo nao tem "?" nem "%" dentro de textos literais
+        return self._conn.execute(sql.replace("?", "%s"), tuple(params))
+
+    def executemany(self, sql, linhas):
+        with self._conn.cursor() as cur:
+            cur.executemany(sql.replace("?", "%s"), [tuple(l) for l in linhas])
+
+    def commit(self):
+        self._conn.commit()
+
+    def rollback(self):
+        self._conn.rollback()
+
+    def close(self):
+        self._conn.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, tipo, *_):
+        self.rollback() if tipo else self.commit()
+
+
 def get_conn():
-    """Retorna uma conexao SQLite com foreign keys, WAL e busy_timeout habilitados."""
+    """Conexao com o banco: PostgreSQL se houver DATABASE_URL, senao o SQLite local."""
+    if usa_postgres():
+        if psycopg is None:
+            raise RuntimeError("DATABASE_URL definida, mas o pacote psycopg nao esta instalado.")
+        # shortcut: uma conexao por chamada; com muitos usuarios, trocar por psycopg_pool
+        return _ConexaoPg(psycopg.connect(DATABASE_URL, row_factory=_fabrica_linhas, connect_timeout=15))
     conn = sqlite3.connect(DB_PATH, timeout=10)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout = 10000")
@@ -43,13 +116,16 @@ def get_conn():
     return conn
 
 
-# Colunas acrescentadas depois da primeira versao do banco
+# Colunas acrescentadas depois da primeira versao do banco (so no SQLite: o
+# PostgreSQL ja nasce com todas)
 COLUNAS_NOVAS = [
     ("entradas", "estornado_em", "TEXT"),
     ("despachos", "estornado_em", "TEXT"),
     ("filiais", "ativo", "INTEGER NOT NULL DEFAULT 1"),
     ("departamentos", "ativo", "INTEGER NOT NULL DEFAULT 1"),
     ("itens", "ativo", "INTEGER NOT NULL DEFAULT 1"),
+    ("entradas", "registrado_por", "TEXT"),
+    ("despachos", "registrado_por", "TEXT"),
 ]
 
 
@@ -72,69 +148,156 @@ def _migrar(conn):
         conn.execute(f"ALTER TABLE {t} ADD COLUMN {c} {tipo}")
 
 
+_ESQUEMA_SQLITE = """
+    CREATE TABLE IF NOT EXISTS filiais (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL UNIQUE
+    );
+
+    CREATE TABLE IF NOT EXISTS departamentos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL UNIQUE
+    );
+
+    CREATE TABLE IF NOT EXISTS itens (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL UNIQUE,
+        tipo TEXT NOT NULL DEFAULT 'Toner',
+        estoque_minimo INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS entradas (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        data TEXT NOT NULL,
+        item_id INTEGER NOT NULL REFERENCES itens(id),
+        quantidade INTEGER NOT NULL,
+        fornecedor TEXT,
+        valor_unitario REAL,
+        observacao TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS despachos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        data TEXT NOT NULL,
+        filial_id INTEGER NOT NULL REFERENCES filiais(id),
+        departamento_id INTEGER NOT NULL REFERENCES departamentos(id),
+        item_id INTEGER NOT NULL REFERENCES itens(id),
+        quantidade INTEGER NOT NULL,
+        numero_chamado TEXT,
+        recebido_por TEXT,
+        observacao TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS usuarios (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        nome TEXT NOT NULL,
+        login TEXT NOT NULL UNIQUE,
+        senha_hash TEXT NOT NULL,
+        admin INTEGER NOT NULL DEFAULT 0,
+        ativo INTEGER NOT NULL DEFAULT 1,
+        erros INTEGER NOT NULL DEFAULT 0,
+        bloqueado_ate TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS sessoes (
+        token_hash TEXT PRIMARY KEY,
+        usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+        expira_em TEXT NOT NULL
+    );
+
+    -- Guardas no proprio banco (CHECK nao se aplica a tabelas ja criadas).
+    CREATE TRIGGER IF NOT EXISTS trg_entradas_valida BEFORE INSERT ON entradas
+    WHEN NEW.quantidade <= 0 OR NEW.valor_unitario < 0
+    BEGIN SELECT RAISE(ABORT, 'entrada: quantidade/valor invalido'); END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_despachos_valida BEFORE INSERT ON despachos
+    WHEN NEW.quantidade <= 0
+    BEGIN SELECT RAISE(ABORT, 'despacho: quantidade invalida'); END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_itens_valida BEFORE INSERT ON itens
+    WHEN NEW.estoque_minimo < 0
+    BEGIN SELECT RAISE(ABORT, 'item: estoque minimo negativo'); END;
+"""
+
+# Quantidades em DOUBLE PRECISION: tinta guarda fracoes de litro (0,065 L)
+_ESQUEMA_POSTGRES = [
+    """CREATE TABLE IF NOT EXISTS filiais (
+        id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        nome TEXT NOT NULL UNIQUE,
+        ativo INTEGER NOT NULL DEFAULT 1)""",
+    """CREATE TABLE IF NOT EXISTS departamentos (
+        id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        nome TEXT NOT NULL UNIQUE,
+        ativo INTEGER NOT NULL DEFAULT 1)""",
+    """CREATE TABLE IF NOT EXISTS itens (
+        id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        nome TEXT NOT NULL UNIQUE,
+        tipo TEXT NOT NULL DEFAULT 'Toner',
+        estoque_minimo DOUBLE PRECISION NOT NULL DEFAULT 0 CHECK (estoque_minimo >= 0),
+        ativo INTEGER NOT NULL DEFAULT 1)""",
+    """CREATE TABLE IF NOT EXISTS entradas (
+        id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        data TEXT NOT NULL,
+        item_id INTEGER NOT NULL REFERENCES itens(id),
+        quantidade DOUBLE PRECISION NOT NULL CHECK (quantidade > 0),
+        fornecedor TEXT,
+        valor_unitario DOUBLE PRECISION CHECK (valor_unitario >= 0),
+        observacao TEXT,
+        estornado_em TEXT,
+        registrado_por TEXT)""",
+    """CREATE TABLE IF NOT EXISTS despachos (
+        id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        data TEXT NOT NULL,
+        filial_id INTEGER NOT NULL REFERENCES filiais(id),
+        departamento_id INTEGER NOT NULL REFERENCES departamentos(id),
+        item_id INTEGER NOT NULL REFERENCES itens(id),
+        quantidade DOUBLE PRECISION NOT NULL CHECK (quantidade > 0),
+        numero_chamado TEXT,
+        recebido_por TEXT,
+        observacao TEXT,
+        estornado_em TEXT,
+        registrado_por TEXT)""",
+    """CREATE TABLE IF NOT EXISTS usuarios (
+        id INTEGER GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY,
+        nome TEXT NOT NULL,
+        login TEXT NOT NULL UNIQUE,
+        senha_hash TEXT NOT NULL,
+        admin INTEGER NOT NULL DEFAULT 0,
+        ativo INTEGER NOT NULL DEFAULT 1,
+        erros INTEGER NOT NULL DEFAULT 0,
+        bloqueado_ate TEXT)""",
+    """CREATE TABLE IF NOT EXISTS sessoes (
+        token_hash TEXT PRIMARY KEY,
+        usuario_id INTEGER NOT NULL REFERENCES usuarios(id),
+        expira_em TEXT NOT NULL)""",
+]
+
+TABELAS_COM_ID = ("filiais", "departamentos", "itens", "entradas", "despachos", "usuarios")
+
+
+def ajustar_sequencias(conn):
+    """No PostgreSQL, depois de inserir com id explicito, o proximo id passa do maior."""
+    if not isinstance(conn, _ConexaoPg):
+        return
+    for t in TABELAS_COM_ID:
+        conn.execute(
+            f"SELECT setval(pg_get_serial_sequence('{t}', 'id'), COALESCE((SELECT MAX(id) FROM {t}), 0) + 1, false)"
+        )
+
+
 def init_db():
     """Cria as tabelas se nao existirem."""
     conn = get_conn()
     try:
-        conn.executescript(
-            """
-            CREATE TABLE IF NOT EXISTS filiais (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                nome TEXT NOT NULL UNIQUE
-            );
-
-            CREATE TABLE IF NOT EXISTS departamentos (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                nome TEXT NOT NULL UNIQUE
-            );
-
-            CREATE TABLE IF NOT EXISTS itens (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                nome TEXT NOT NULL UNIQUE,
-                tipo TEXT NOT NULL DEFAULT 'Toner',
-                estoque_minimo INTEGER NOT NULL DEFAULT 0
-            );
-
-            CREATE TABLE IF NOT EXISTS entradas (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                data TEXT NOT NULL,
-                item_id INTEGER NOT NULL REFERENCES itens(id),
-                quantidade INTEGER NOT NULL,
-                fornecedor TEXT,
-                valor_unitario REAL,
-                observacao TEXT
-            );
-
-            CREATE TABLE IF NOT EXISTS despachos (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                data TEXT NOT NULL,
-                filial_id INTEGER NOT NULL REFERENCES filiais(id),
-                departamento_id INTEGER NOT NULL REFERENCES departamentos(id),
-                item_id INTEGER NOT NULL REFERENCES itens(id),
-                quantidade INTEGER NOT NULL,
-                numero_chamado TEXT,
-                recebido_por TEXT,
-                observacao TEXT
-            );
-
-            -- Guardas no proprio banco (CHECK nao se aplica a tabelas ja criadas).
-            CREATE TRIGGER IF NOT EXISTS trg_entradas_valida BEFORE INSERT ON entradas
-            WHEN NEW.quantidade <= 0 OR NEW.valor_unitario < 0
-            BEGIN SELECT RAISE(ABORT, 'entrada: quantidade/valor invalido'); END;
-
-            CREATE TRIGGER IF NOT EXISTS trg_despachos_valida BEFORE INSERT ON despachos
-            WHEN NEW.quantidade <= 0
-            BEGIN SELECT RAISE(ABORT, 'despacho: quantidade invalida'); END;
-
-            CREATE TRIGGER IF NOT EXISTS trg_itens_valida BEFORE INSERT ON itens
-            WHEN NEW.estoque_minimo < 0
-            BEGIN SELECT RAISE(ABORT, 'item: estoque minimo negativo'); END;
-            """
-        )
-        _migrar(conn)
+        if isinstance(conn, _ConexaoPg):
+            for comando in _ESQUEMA_POSTGRES:
+                conn.execute(comando)
+        else:
+            conn.executescript(_ESQUEMA_SQLITE)
+            _migrar(conn)
         conn.commit()
-    except sqlite3.Error:
-        logger.exception("Erro ao inicializar o banco de dados em %s", DB_PATH)
+    except ERROS_BANCO:
+        logger.exception("Erro ao inicializar o banco de dados")
         raise
     finally:
         conn.close()
@@ -293,7 +456,7 @@ def inserir(tabela, nome):
         conn.execute(f"INSERT INTO {tabela} (nome) VALUES (?)", (nome,))
         conn.commit()
         return True
-    except sqlite3.IntegrityError as exc:
+    except ERROS_INTEGRIDADE as exc:
         # Violação de UNIQUE (nome duplicado) — caso esperado, sinalizado à UI.
         logger.warning("IntegrityError ao inserir em %r (%r): %s", tabela, nome, exc)
         return False
@@ -319,7 +482,7 @@ def inserir_item(nome, tipo, estoque_minimo):
         )
         conn.commit()
         return True
-    except sqlite3.IntegrityError as exc:
+    except ERROS_INTEGRIDADE as exc:
         # Nome de item duplicado — caso esperado.
         logger.warning("IntegrityError ao inserir item %r: %s", nome, exc)
         return False
@@ -338,7 +501,7 @@ def excluir(tabela, item_id):
         cur = conn.execute(f"DELETE FROM {tabela} WHERE id = ?", (item_id,))
         conn.commit()
         return cur.rowcount > 0
-    except sqlite3.IntegrityError as exc:
+    except ERROS_INTEGRIDADE as exc:
         # FK violation (registro referenciado por outra tabela).
         logger.warning("IntegrityError ao excluir de %r (id=%s): %s", tabela, item_id, exc)
         return False
@@ -365,7 +528,7 @@ def atualizar(tabela, registro_id, nome, estoque_minimo=None):
         cur = conn.execute(f"UPDATE {tabela} SET {', '.join(campos)} WHERE id = ?", (*valores, registro_id))
         conn.commit()
         return cur.rowcount == 1
-    except sqlite3.IntegrityError as exc:
+    except ERROS_INTEGRIDADE as exc:
         logger.warning("Nome duplicado ao atualizar %r id=%s: %s", tabela, registro_id, exc)
         return False
     finally:
@@ -385,7 +548,8 @@ def definir_ativo(tabela, registro_id, ativo):
         conn.close()
 
 
-def inserir_entrada(data_iso, item_id, quantidade, fornecedor, valor_unitario, observacao):
+def inserir_entrada(data_iso, item_id, quantidade, fornecedor, valor_unitario, observacao,
+                    registrado_por=None):
     """Registra uma entrada de estoque (compra).
 
     Levanta ValueError para dado invalido (data impossivel, quantidade nao
@@ -400,13 +564,16 @@ def inserir_entrada(data_iso, item_id, quantidade, fornecedor, valor_unitario, o
     conn = get_conn()
     try:
         cur = conn.execute(
-            """INSERT INTO entradas (data, item_id, quantidade, fornecedor, valor_unitario, observacao)
-               VALUES (?, ?, ?, ?, ?, ?)""",
-            (data_iso, item_id, quantidade, fornecedor or None, valor_unitario, observacao or None),
+            """INSERT INTO entradas (data, item_id, quantidade, fornecedor, valor_unitario, observacao,
+                                     registrado_por)
+               VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+            (data_iso, item_id, quantidade, fornecedor or None, valor_unitario, observacao or None,
+             registrado_por or None),
         )
+        novo_id = cur.fetchone()[0]
         conn.commit()
-        return cur.lastrowid
-    except sqlite3.Error:
+        return novo_id
+    except ERROS_BANCO:
         logger.exception(
             "Erro ao inserir entrada (item_id=%s, qtd=%s)", item_id, quantidade,
         )
@@ -416,7 +583,7 @@ def inserir_entrada(data_iso, item_id, quantidade, fornecedor, valor_unitario, o
 
 
 def inserir_despacho(data_iso, filial_id, departamento_id, item_id, quantidade,
-                     numero_chamado, recebido_por, observacao):
+                     numero_chamado, recebido_por, observacao, registrado_por=None):
     """Registra um despacho para filial.
 
     Mesmo contrato de inserir_entrada: ValueError para dado invalido,
@@ -429,14 +596,15 @@ def inserir_despacho(data_iso, filial_id, departamento_id, item_id, quantidade,
         cur = conn.execute(
             """INSERT INTO despachos
                (data, filial_id, departamento_id, item_id, quantidade,
-                numero_chamado, recebido_por, observacao)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+                numero_chamado, recebido_por, observacao, registrado_por)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
             (data_iso, filial_id, departamento_id, item_id, quantidade,
-             numero_chamado or None, recebido_por or None, observacao or None),
+             numero_chamado or None, recebido_por or None, observacao or None, registrado_por or None),
         )
+        novo_id = cur.fetchone()[0]
         conn.commit()
-        return cur.lastrowid
-    except sqlite3.Error:
+        return novo_id
+    except ERROS_BANCO:
         logger.exception(
             "Erro ao inserir despacho (item_id=%s, filial=%s, qtd=%s)",
             item_id, filial_id, quantidade,
@@ -462,12 +630,26 @@ def estornar(tabela, registro_id):
         conn.close()
 
 
+def contar_lancamentos(tabela, registro_id):
+    """Quantos envios (e recebimentos, para itens) usam este cadastro."""
+    coluna = {"filiais": "filial_id", "departamentos": "departamento_id", "itens": "item_id"}[tabela]
+    conn = get_conn()
+    try:
+        total = conn.execute(f"SELECT COUNT(*) FROM despachos WHERE {coluna} = ?", (registro_id,)).fetchone()[0]
+        if tabela == "itens":
+            total += conn.execute("SELECT COUNT(*) FROM entradas WHERE item_id = ?", (registro_id,)).fetchone()[0]
+        return total
+    finally:
+        conn.close()
+
+
 def ultimas_entradas(limite=200):
     """Retorna as ultimas entradas registradas."""
     conn = get_conn()
     try:
         rows = conn.execute(
-            """SELECT e.id, e.data, i.nome, e.quantidade, e.fornecedor, e.valor_unitario, e.observacao, e.estornado_em
+            """SELECT e.id, e.data, i.nome, e.quantidade, e.fornecedor, e.valor_unitario, e.observacao, e.estornado_em,
+                      e.registrado_por
                FROM entradas e JOIN itens i ON i.id = e.item_id
                ORDER BY e.data DESC, e.id DESC LIMIT ?""",
             (limite,),
@@ -487,7 +669,8 @@ def ultimos_despachos(limite=200):
         rows = conn.execute(
             """SELECT d.id, d.data, f.nome AS filial, dp.nome AS departamento,
                       i.nome AS item, d.quantidade,
-                      d.numero_chamado, d.recebido_por, d.observacao, d.estornado_em
+                      d.numero_chamado, d.recebido_por, d.observacao, d.estornado_em,
+                      d.registrado_por
                FROM despachos d
                JOIN filiais f ON f.id = d.filial_id
                JOIN departamentos dp ON dp.id = d.departamento_id

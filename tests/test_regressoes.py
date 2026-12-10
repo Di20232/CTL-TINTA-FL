@@ -11,6 +11,7 @@ Usa somente a biblioteca padrao. Cada teste de banco recebe um diretorio
 import csv
 import io
 import math
+import os
 import sqlite3
 import tempfile
 import unittest
@@ -24,17 +25,20 @@ from app_reflex import util_unidade as unidade
 from app_reflex.util_csv import gerar_csv_relatorio
 
 
+# Com TEST_DATABASE_URL a suite roda tambem no PostgreSQL. O banco e apagado a
+# cada teste, por isso o nome precisa conter "test".
+TEST_DATABASE_URL = os.environ.get("TEST_DATABASE_URL", "").strip()
+NO_POSTGRES = bool(TEST_DATABASE_URL)
+
+
 class BancoTemporario(unittest.TestCase):
     """Base sem testes: redireciona toda conexao de db.py antes do init_db."""
 
     def setUp(self):
-        temporario = tempfile.TemporaryDirectory(prefix="ctl_regressao_")
-        self.addCleanup(temporario.cleanup)
-        caminho = Path(temporario.name) / "teste.db"
-        self.assertNotEqual(caminho.resolve(), Path(db.DB_PATH).resolve())
-        remendo = patch.object(db, "DB_PATH", str(caminho))
-        remendo.start()
-        self.addCleanup(remendo.stop)
+        if NO_POSTGRES:
+            self._preparar_postgres()
+        else:
+            self._preparar_sqlite()
         db.init_db()
         # Fixtures fixas e sinteticas, sem depender das funcoes sob teste.
         with closing(db.get_conn()) as conn, conn:
@@ -44,6 +48,31 @@ class BancoTemporario(unittest.TestCase):
                 "INSERT INTO itens (id, nome, tipo, estoque_minimo) VALUES (?, ?, ?, ?)",
                 [(1, "Toner teste", "Toner", 5), (2, "Tinta teste", "Tinta", 1)],
             )
+            db.ajustar_sequencias(conn)
+
+    def _preparar_postgres(self):
+        nome_banco = TEST_DATABASE_URL.rsplit("/", 1)[-1].split("?")[0]
+        if "test" not in nome_banco.lower():
+            self.fail(f"TEST_DATABASE_URL precisa apontar para um banco de teste, nao {nome_banco!r}")
+        remendo = patch.object(db, "DATABASE_URL", TEST_DATABASE_URL)
+        remendo.start()
+        self.addCleanup(remendo.stop)
+        with closing(db.get_conn()) as conn, conn:
+            conn.execute(
+                "DROP TABLE IF EXISTS sessoes, usuarios, despachos, entradas, itens, departamentos, filiais CASCADE"
+            )
+
+    def _preparar_sqlite(self):
+        temporario = tempfile.TemporaryDirectory(prefix="ctl_regressao_")
+        self.addCleanup(temporario.cleanup)
+        caminho = Path(temporario.name) / "teste.db"
+        self.assertNotEqual(caminho.resolve(), Path(db.DB_PATH).resolve())
+        remendo = patch.object(db, "DB_PATH", str(caminho))
+        remendo.start()
+        self.addCleanup(remendo.stop)
+        sem_postgres = patch.object(db, "DATABASE_URL", "")
+        sem_postgres.start()
+        self.addCleanup(sem_postgres.stop)
 
     def consultar(self, sql, parametros=()):
         with closing(db.get_conn()) as conn:
@@ -67,7 +96,7 @@ class BancoTemporario(unittest.TestCase):
         antes = self.total(tabela)
         try:
             operacao()
-        except (ValueError, sqlite3.IntegrityError):
+        except (ValueError, *db.ERROS_INTEGRIDADE):
             pass
         self.assertEqual(self.total(tabela), antes, "Dado invalido foi persistido")
 
@@ -135,12 +164,12 @@ class TestFluxosBanco(BancoTemporario):
 class TestFalhasBanco(BancoTemporario):
     def test_entrada_com_fk_inexistente_informa_falha_ao_chamador(self):
         # O chamador usa excecoes para distinguir erro de sucesso.
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaises(db.ERROS_INTEGRIDADE):
             self.entrada(item_id=9999)
         self.assertEqual(self.total("entradas"), 0)
 
     def test_despacho_com_fk_inexistente_informa_falha_ao_chamador(self):
-        with self.assertRaises(sqlite3.IntegrityError):
+        with self.assertRaises(db.ERROS_INTEGRIDADE):
             self.despacho(filial_id=9999)
         self.assertEqual(self.total("despachos"), 0)
 
@@ -246,6 +275,7 @@ class TestEstorno(BancoTemporario):
         with self.assertRaises(ValueError):
             db.estornar("itens", 1)
 
+    @unittest.skipIf(NO_POSTGRES, "migracao de colunas e so do SQLite")
     def test_banco_antigo_ganha_a_coluna_e_uma_copia(self):
         db.inserir_entrada("2026-09-16", 1, 5, "", None, "")
         with closing(db.get_conn()) as conn:

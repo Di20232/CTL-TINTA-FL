@@ -8,7 +8,7 @@ import reflex as rx
 
 import db
 from app_reflex.estados._helpers import _rows_to_dicts, achar_por_nome, nivel
-from app_reflex.estados.estado_base import EstadoBase
+from app_reflex.estados.estado_base import EstadoBase, exige_login
 from app_reflex.util_unidade import (
     tipo_por_nome, numero_br, unidade_do_tipo,
     validar_quantidade_despacho, quantidade_despacho_para_armazenar,
@@ -81,6 +81,7 @@ class DespachoState(EstadoBase):
         return texto + (", abaixo do mínimo." if minimo and resto <= minimo else ".")
 
     @rx.event
+    @exige_login
     def carregar(self):
         try:
             self.filiais = _rows_to_dicts(db.listar("filiais", so_ativos=True))
@@ -100,14 +101,17 @@ class DespachoState(EstadoBase):
             self.notificar("Erro ao carregar os dados de envio.", "error")
 
     @rx.event
+    @exige_login
     def mudar_data(self, valor: str):
         self.data = db.to_display(valor)
 
     @rx.event
+    @exige_login
     def mudar_quantidade(self, valor: str):
         self.quantidade = valor
 
     @rx.event
+    @exige_login
     def ao_mudar_item(self, nome: str):
         """Atualiza medidor e unidade quando o nome digitado bate com um item."""
         item = achar_por_nome(self.itens, nome)
@@ -128,6 +132,7 @@ class DespachoState(EstadoBase):
         self.saldo_baixo = bool(minimo and saldo <= minimo)
 
     @rx.event
+    @exige_login
     def salvar(self, form_data: dict):
         """Valida e registra ou solicita confirmacao de saldo negativo."""
         try:
@@ -202,7 +207,10 @@ class DespachoState(EstadoBase):
                 return
 
             try:
-                novo = db.inserir_despacho(data_iso, filial["id"], depto["id"], item["id"], qtd_l, *extras)
+                novo = db.inserir_despacho(
+                    data_iso, filial["id"], depto["id"], item["id"], qtd_l, *extras,
+                    registrado_por=self.usuario_nome,
+                )
             except Exception:
                 logger.exception("Erro ao salvar envio")
                 self.notificar("Erro ao registrar o envio no banco de dados.", "error")
@@ -213,6 +221,7 @@ class DespachoState(EstadoBase):
             self.notificar("Erro inesperado ao salvar o envio.", "error")
 
     @rx.event
+    @exige_login
     def confirmar(self):
         """Confirma o envio pendente (estoque negativo)."""
         try:
@@ -236,6 +245,7 @@ class DespachoState(EstadoBase):
                     data_iso, filial["id"], depto["id"], item["id"],
                     quantidade_despacho_para_armazenar(qtd, item["tipo"]),
                     pend.get("chamado"), pend.get("recebedor"), pend.get("observacao"),
+                    registrado_por=self.usuario_nome,
                 )
             except Exception:
                 logger.exception("Erro ao confirmar envio negativo no banco")
@@ -254,6 +264,7 @@ class DespachoState(EstadoBase):
         self.notificar("Envio cancelado.", "info")
 
     @rx.event
+    @exige_login
     def estornar(self, registro_id: int):
         """Usado pelo botao Estornar da lista e pelo Desfazer do aviso."""
         self.estorno_id = 0

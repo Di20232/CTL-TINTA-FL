@@ -10,7 +10,7 @@ import reflex as rx
 import db
 
 from app_reflex.estados._helpers import _rows_to_dicts
-from app_reflex.estados.estado_base import EstadoBase
+from app_reflex.estados.estado_base import EstadoBase, exige_login
 from app_reflex.util_unidade import unidade_do_tipo, numero_br
 
 logger = logging.getLogger(__name__)
@@ -49,6 +49,7 @@ class CadastrosState(EstadoBase):
     editar_erro: str = ""
 
     @rx.event
+    @exige_login
     def carregar(self):
         self._recarregar()
 
@@ -68,6 +69,7 @@ class CadastrosState(EstadoBase):
 
     # ---------------- Filiais ----------------
     @rx.event
+    @exige_login
     def adicionar_filial(self, form_data: dict):
         nome = (form_data.get("nome") or "").strip()
         if not nome:
@@ -90,6 +92,7 @@ class CadastrosState(EstadoBase):
 
     # ---------------- Departamentos ----------------
     @rx.event
+    @exige_login
     def adicionar_depto(self, form_data: dict):
         nome = (form_data.get("nome") or "").strip()
         if not nome:
@@ -112,6 +115,7 @@ class CadastrosState(EstadoBase):
 
     # ---------------- Itens ----------------
     @rx.event
+    @exige_login
     def adicionar_item(self, form_data: dict):
         nome = (form_data.get("nome") or "").strip()
         tipo = (form_data.get("tipo") or "").strip() or "Toner"
@@ -155,6 +159,7 @@ class CadastrosState(EstadoBase):
 
     # ---------------- Edicao ----------------
     @rx.event
+    @exige_login
     def abrir_edicao(self, tabela: str, registro_id: int, nome: str, minimo: str = ""):
         self.editar_tabela = tabela
         self.editar_id = int(registro_id)
@@ -167,6 +172,7 @@ class CadastrosState(EstadoBase):
         self.editar_id = 0
 
     @rx.event
+    @exige_login
     def salvar_edicao(self, form_data: dict):
         self.editar_erro = ""
         nome = (form_data.get("nome") or "").strip()
@@ -205,6 +211,7 @@ class CadastrosState(EstadoBase):
         return next((r["nome"] for r in lista if r["id"] == registro_id), "(registro)")
 
     @rx.event
+    @exige_login
     def excluir(self, tabela: str, registro_id: int):
         """Clique na lixeira: conta os lancamentos e abre a confirmacao."""
         try:
@@ -214,22 +221,15 @@ class CadastrosState(EstadoBase):
             self.notificar("Registro inválido.", "error")
             return
         tabela = str(tabela or "")
-        colunas = {"filiais": ("filial_id",), "departamentos": ("departamento_id",), "itens": ("item_id",)}
-        if tabela not in colunas:
+        if tabela not in ("filiais", "departamentos", "itens"):
             self.notificar("Tipo de registro inválido.", "error")
             return
-        coluna = colunas[tabela][0]
-        conn = db.get_conn()
         try:
-            total = conn.execute(f"SELECT COUNT(*) FROM despachos WHERE {coluna} = ?", (registro_id,)).fetchone()[0]
-            if tabela == "itens":
-                total += conn.execute("SELECT COUNT(*) FROM entradas WHERE item_id = ?", (registro_id,)).fetchone()[0]
+            total = db.contar_lancamentos(tabela, registro_id)
         except Exception:
             logger.exception("Erro ao consultar dependencias de %s id=%d", tabela, registro_id)
             self.notificar("Erro ao verificar os lançamentos do registro.", "error")
             return
-        finally:
-            conn.close()
         self.confirm_open = True
         self.confirm_tabela = tabela
         self.confirm_id = registro_id
@@ -237,6 +237,7 @@ class CadastrosState(EstadoBase):
         self.confirm_total = total
 
     @rx.event
+    @exige_login
     def confirmar_exclusao(self):
         """Sem lancamentos: exclui. Com lancamentos: desativa, nunca apaga historico."""
         self._pending_payload = {
@@ -268,6 +269,7 @@ class CadastrosState(EstadoBase):
         self._recarregar()
 
     @rx.event
+    @exige_login
     def reativar(self, tabela: str, registro_id: int):
         self._mudar_ativo(tabela, int(registro_id), self._nome_do_registro(tabela, int(registro_id)), True)
 

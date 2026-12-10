@@ -24,6 +24,7 @@ def _linha(e: dict) -> rx.Component:
         ),
         celula_opcional(e["fornecedor"]),
         celula_opcional(e["valor_unitario"]),
+        celula_opcional(e["registrado_por"]),
         celula_estorno(e),
     )
 
@@ -78,7 +79,7 @@ def entrada() -> rx.Component:
             bloco(_formulario(), max_width="38rem"),
             bloco(
                 tabela(
-                    ["Data", "Item", "Quantidade", "Fornecedor", "Valor", "Correção"],
+                    ["Data", "Item", "Quantidade", "Fornecedor", "Valor", "Registrado por", "Correção"],
                     rx.foreach(page.entradas, _linha),
                     "Nenhum recebimento registrado ainda. Use o formulário acima.",
                     page.entradas.length() > 0,

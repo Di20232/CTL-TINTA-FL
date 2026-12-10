@@ -8,7 +8,7 @@ import reflex as rx
 
 import db
 from app_reflex.estados._helpers import _rows_to_dicts
-from app_reflex.estados.estado_base import EstadoBase
+from app_reflex.estados.estado_base import EstadoBase, exige_login
 from app_reflex.estados.estoque import preparar_estoque
 from app_reflex.util_unidade import (
     formatar_despacho, numero_br, tipo_por_nome, unidade_do_tipo,
@@ -26,6 +26,7 @@ class DashboardState(EstadoBase):
     ult_entradas: list[dict] = []
 
     @rx.event
+    @exige_login
     def carregar(self):
         try:
             estoque = preparar_estoque()
