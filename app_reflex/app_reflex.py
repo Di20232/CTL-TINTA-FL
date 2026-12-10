@@ -31,7 +31,16 @@ if db.usa_postgres():
     contas.garantir_admin_inicial()
 
 
-app = rx.App(stylesheets=["/tema.css"])
+# manifest e icones: o app Android (TWA) e a instalacao pelo navegador usam estes arquivos
+app = rx.App(
+    stylesheets=["/tema.css"],
+    head_components=[
+        rx.el.link(rel="manifest", href="/manifest.json"),
+        rx.el.meta(name="theme-color", content="#12233f"),
+        rx.el.link(rel="apple-touch-icon", href="/apple-touch-icon.png"),
+        rx.el.link(rel="icon", type="image/png", sizes="192x192", href="/icone-192.png"),
+    ],
+)
 
 LOGADO = EstadoBase.exigir_login
 app.add_page(entrar.entrar, route="/entrar", title="Entrar - Controle de Tinta", on_load=EntrarState.carregar_entrada)

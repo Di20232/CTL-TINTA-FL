@@ -72,3 +72,9 @@ resumo*
 .claude-flow/security/
 .swarm/hnsw.index
 .swarm/hnsw.metadata.json
+
+# logo e icones do app (manifest.json e app Android)
+!assets/logo.svg
+!assets/icone-192.png
+!assets/icone-512.png
+!assets/apple-touch-icon.png
