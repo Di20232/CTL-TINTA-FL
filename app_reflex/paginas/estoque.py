@@ -1,32 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Pagina Estoque — saldo de cada item."""
+"""Pagina Estoque — saldo de cada item, com busca."""
 
 import reflex as rx
 
 from app_reflex.componentes import (
-    badge_tipo, bloco, celula, conteudo_pagina, layout_pagina, page_header, tabela, toast,
+    bloco, campo, conteudo_pagina, entrada_texto, layout_pagina, linha_nivel,
+    page_header, toast,
 )
-from app_reflex.componentes.estilos import FALTA, NORMAL, OK, TEXTO
+from app_reflex.componentes.estilos import NORMAL, SUAVE, TEXTO
 from app_reflex.estados import EstoqueState
-
-
-def _linha(item: dict) -> rx.Component:
-    """Fundo vermelho claro e texto "Repor" quando o saldo chega ao minimo."""
-    return rx.table.row(
-        celula(item["nome"], font_weight="600"),
-        rx.table.cell(badge_tipo(item["tipo"]), padding="0.75rem"),
-        celula(item["min_txt"]),
-        celula(item["ent_txt"], color=OK),
-        celula(item["sai_txt"], color=FALTA),
-        celula(item["qtd_txt"], font_weight="700"),
-        celula(
-            rx.cond(item["baixo"], "Repor", "Em dia"),
-            font_weight="700",
-            color=rx.cond(item["baixo"], FALTA, OK),
-        ),
-        background=rx.cond(item["baixo"], "#fdecea", "transparent"),
-    )
 
 
 def estoque() -> rx.Component:
@@ -34,22 +17,39 @@ def estoque() -> rx.Component:
     conteudo = rx.box(
         toast(),
         conteudo_pagina(
-            page_header("Estoque", "Saldo de cada item"),
-            rx.flex(
-                rx.text(f"{page.total_itens} item(s) cadastrados", font_size=NORMAL, color=TEXTO),
-                rx.text(
-                    f"{page.total_litros} L de tinta e {page.total_unidades} un de toner e cartucho",
-                    font_size=NORMAL, color=TEXTO,
-                ),
-                column_gap="1.5rem",
-                wrap="wrap",
+            page_header("Estoque", "A marca preta na barra é o estoque mínimo"),
+            rx.text(
+                f"{page.total_litros} L de tinta e {page.total_unidades} un de toner e cartucho. "
+                f"{page.total_falta} item(s) para repor.",
+                font_size=NORMAL, color=TEXTO,
             ),
             bloco(
-                tabela(
-                    ["Item", "Tipo", "Mínimo", "Entradas", "Saídas", "Saldo", "Situação"],
-                    rx.foreach(page.estoque, _linha),
-                    "Nenhum item cadastrado ainda. Cadastre o primeiro em Cadastros.",
-                    page.estoque.length() > 0,  # type: ignore
+                rx.flex(
+                    campo("Buscar item", entrada_texto(
+                        type="search", placeholder="Nome do toner, tinta ou cartucho",
+                        value=page.busca, on_change=page.buscar,
+                    )),
+                    rx.el.label(
+                        rx.checkbox(checked=page.so_falta, on_change=page.mostrar_so_falta, size="3"),
+                        rx.text("Só os que precisam repor", font_size=NORMAL, color=TEXTO),
+                        display="flex", align_items="center", gap="0.5rem",
+                        min_height="44px", cursor="pointer", flex_shrink="0",
+                    ),
+                    gap="1rem",
+                    align="end",
+                    wrap="wrap",
+                ),
+                rx.cond(
+                    page.visiveis.length() > 0,
+                    rx.box(rx.foreach(page.visiveis, linha_nivel), margin_top="0.5rem"),
+                    rx.text(
+                        rx.cond(
+                            page.estoque.length() > 0,
+                            "Nenhum item com esse filtro. Limpe a busca para ver todos.",
+                            "Nenhum item cadastrado ainda. Cadastre o primeiro em Cadastros.",
+                        ),
+                        font_size=NORMAL, color=SUAVE, padding_top="1rem",
+                    ),
                 ),
             ),
         ),

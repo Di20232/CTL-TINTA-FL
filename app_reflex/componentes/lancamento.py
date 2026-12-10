@@ -107,3 +107,23 @@ def dialogo_estorno(titulo: str, ao_confirmar) -> rx.Component:
         open=EstadoBase.estorno_id > 0,
         on_open_change=EstadoBase.cancelar_estorno,
     )
+
+
+def linha_nivel(item: dict) -> rx.Component:
+    """Item do estoque com selo de tipo e medidor (Inicio e Estoque)."""
+    from app_reflex.componentes.badges import badge_tipo
+    return rx.box(
+        rx.flex(
+            rx.text(item["nome"], font_size=NORMAL, font_weight="700", color=TEXTO),
+            badge_tipo(item["tipo"]),
+            gap="0.5rem",
+            align="center",
+            wrap="wrap",
+            margin_bottom="0.375rem",
+        ),
+        medidor(item["qtd_txt"], item["min_txt"], item["pct"], item["min_pct"], item["baixo"]),
+        rx.text(item["mov_txt"], font_size=PEQUENO, color=SUAVE, margin_top="0.25rem"),
+        padding="0.875rem 0",
+        border_bottom=f"1px solid {LINHA}",
+        width="100%",
+    )

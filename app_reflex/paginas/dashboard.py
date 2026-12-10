@@ -1,34 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Pagina Inicio — resumo, alertas e ultimos movimentos."""
+"""Pagina Inicio — o que repor, atalhos e ultimos movimentos."""
 
 import reflex as rx
 
 from app_reflex.componentes import (
-    bloco, cartao_stats, conteudo_pagina, layout_pagina, page_header, toast,
+    bloco, botao, conteudo_pagina, layout_pagina, linha_nivel, page_header, toast,
 )
-from app_reflex.componentes.estilos import (
-    AVISO, NORMAL, OK, PEQUENO, SUAVE, TEXTO, TINTA,
-)
+from app_reflex.componentes.estilos import NORMAL, OK, PEQUENO, SUAVE, TEXTO, TINTA
 from app_reflex.estados import DashboardState
 
 
-def _alerta(alerta: dict) -> rx.Component:
-    return rx.hstack(
-        rx.icon(tag="triangle-alert", width="1.125rem", height="1.125rem", color=AVISO),
-        rx.text(
-            f"{alerta['nome']}: saldo {alerta['saldo']} (mínimo {alerta['estoque_minimo']})",
-            font_size=NORMAL,
-            color=AVISO,
-        ),
-        spacing="3",
-        align="center",
-        padding="0.375rem 0",
-        width="100%",
-    )
-
-
-def _movimento(titulo: str, detalhe, qtd, cor: str) -> rx.Component:
+def _movimento(titulo, detalhe, qtd, cor: str) -> rx.Component:
     return rx.flex(
         rx.box(
             rx.text(titulo, font_size=NORMAL, color=TEXTO),
@@ -49,7 +32,7 @@ def _recebimento(r: dict) -> rx.Component:
 
 
 def _envio(r: dict) -> rx.Component:
-    return _movimento(f"{r['filial']}, {r['departamento']}", r["item"], r["qtd_txt"], TINTA)
+    return _movimento(f"{r['filial']}, {r['departamento']}", f"{r['data']}, {r['item']}", r["qtd_txt"], TINTA)
 
 
 def _lista(titulo: str, itens: list, linha, vazio: str) -> rx.Component:
@@ -65,31 +48,26 @@ def _lista(titulo: str, itens: list, linha, vazio: str) -> rx.Component:
 
 def dashboard() -> rx.Component:
     page = DashboardState
-    cartoes = [
-        ("Itens cadastrados", "total_itens", "package", TINTA),
-        ("Filiais", "total_filiais", "building-2", TINTA),
-        ("Departamentos", "total_deptos", "layers", TINTA),
-        ("Tinta em estoque (L)", "saldo_litros", "droplets", OK),
-        ("Toner e cartucho (un)", "saldo_unidades", "boxes", OK),
-    ]
     conteudo = rx.box(
         toast(),
         conteudo_pagina(
-            page_header("Início", "Como está o estoque hoje"),
-            rx.grid(
-                *[cartao_stats(t, page.stats[chave], icone, cor) for t, chave, icone, cor in cartoes],
-                columns=rx.breakpoints(initial="1", sm="2", md="3", lg="5"),
-                spacing="4",
-                width="100%",
+            page_header(
+                "Início",
+                rx.cond(
+                    page.repor.length() > 0,
+                    f"{page.repor.length()} de {page.total_itens} itens precisam de reposição",
+                    "Tudo acima do estoque mínimo",
+                ),
+            ),
+            rx.flex(
+                botao("Enviar para filial", "truck", on_click=rx.redirect("/despacho")),
+                botao("Receber material", "package-plus", "secundario", on_click=rx.redirect("/entrada")),
+                gap="0.75rem",
+                wrap="wrap",
             ),
             rx.cond(
-                page.alertas.length() > 0,
-                bloco(
-                    rx.foreach(page.alertas, _alerta),
-                    titulo="Precisa repor",
-                    background="#fff8e6",
-                    border="1px solid #e8c877",
-                ),
+                page.repor.length() > 0,
+                bloco(rx.foreach(page.repor, linha_nivel), titulo="Precisa repor"),
             ),
             rx.grid(
                 _lista("Últimos envios", page.ult_despachos, _envio, "Nenhum envio registrado ainda."),

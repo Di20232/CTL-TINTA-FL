@@ -72,7 +72,7 @@ class TestEstados(BancoTemporario):
 
     def estado_relatorio(self):
         return estado_simples(
-            self.relatorios_cls, ("_aplicar",), itens=self.itens, rows=[],
+            self.relatorios_cls, ("_aplicar", "_filtro", "_consultar"), itens=self.itens, rows=[],
             total_qtd=0, total_ml="0", total_unidades=0, agregados=[],
             filtro_de="", filtro_ate="", filtro_filial="",
             filtro_departamento="", filtro_item="", csv_pronto="",
@@ -198,6 +198,16 @@ class TestEstados(BancoTemporario):
         })
         self.assertEqual(estado.tipo_msg, "error")
         self.assertEqual(self.total("despachos"), 0)
+
+    def test_mes_passado_vai_do_dia_1_ao_ultimo_dia(self):
+        import datetime
+        estado = self.estado_relatorio()
+        funcao_original(self.relatorios_cls, "periodo")(estado, "passado")
+        de = datetime.datetime.strptime(estado.filtro_de, "%d/%m/%Y").date()
+        ate = datetime.datetime.strptime(estado.filtro_ate, "%d/%m/%Y").date()
+        self.assertEqual(de.day, 1)
+        self.assertEqual((ate + datetime.timedelta(days=1)), datetime.date.today().replace(day=1))
+        self.assertEqual(de.month, ate.month)
 
     def test_relatorio_nao_soma_mililitros_com_unidades(self):
         self.entrada(5)

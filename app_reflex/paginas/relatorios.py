@@ -35,7 +35,7 @@ def _linha_total(a: dict) -> rx.Component:
     )
 
 
-def _filtro(itens: list, name: str, placeholder: str, opcao_tudo: str) -> rx.Component:
+def _filtro(itens: list, name: str, placeholder: str, opcao_tudo: str, valor, ao_mudar) -> rx.Component:
     """Select de filtro com opcao 'Todos/Todas' fixa no inicio."""
     return rx.select.root(
         rx.select.trigger(
@@ -50,6 +50,8 @@ def _filtro(itens: list, name: str, placeholder: str, opcao_tudo: str) -> rx.Com
             ),
         ),
         name=name,
+        value=valor,
+        on_change=ao_mudar,
         width="100%",
     )
 
@@ -57,6 +59,13 @@ def _filtro(itens: list, name: str, placeholder: str, opcao_tudo: str) -> rx.Com
 def _filtros() -> rx.Component:
     page = RelatoriosState
     return rx.form.root(
+        rx.flex(
+            botao("Este mês", variante="secundario", type="button", on_click=page.periodo("este")),
+            botao("Mês passado", variante="secundario", type="button", on_click=page.periodo("passado")),
+            gap="0.75rem",
+            wrap="wrap",
+            margin_bottom="1rem",
+        ),
         rx.grid(
             campo("De (dd/mm/aaaa)", entrada_texto(
                 name="de", placeholder="Ex: 01/01/2026", value=page.filtro_de,
@@ -66,9 +75,9 @@ def _filtros() -> rx.Component:
                 name="ate", placeholder="Ex: 31/12/2026", value=page.filtro_ate,
                 on_change=page.set_filtro_ate, max_length=10,
             )),
-            campo("Filial", _filtro(page.filiais, "filial", "Todas", OPCOES_TODAS)),
-            campo("Departamento", _filtro(page.deptos, "departamento", "Todos", OPCOES_TODOS)),
-            campo("Item", _filtro(page.itens, "item", "Todos", OPCOES_TODOS)),
+            campo("Filial", _filtro(page.filiais, "filial", "Todas", OPCOES_TODAS, page.filtro_filial, page.set_filtro_filial)),
+            campo("Departamento", _filtro(page.deptos, "departamento", "Todos", OPCOES_TODOS, page.filtro_departamento, page.set_filtro_departamento)),
+            campo("Item", _filtro(page.itens, "item", "Todos", OPCOES_TODOS, page.filtro_item, page.set_filtro_item)),
             rx.flex(botao("Filtrar", "search", type="submit", width="100%"), align="end"),
             columns=rx.breakpoints(initial="1", sm="2", lg="3"),
             spacing="4",
@@ -101,14 +110,6 @@ def relatorios() -> rx.Component:
                 wrap="wrap",
                 width="100%",
             ),
-            bloco(
-                tabela(
-                    ["Data", "Filial", "Departamento", "Item", "Quantidade", "Chamado", "Recebido por"],
-                    rx.foreach(page.rows, _linha),
-                    "Nenhum envio com esses filtros. Mude o período ou escolha Todas.",
-                    page.rows.length() > 0,
-                ),
-            ),
             rx.cond(
                 page.agregados.length() > 0,
                 bloco(
@@ -119,6 +120,14 @@ def relatorios() -> rx.Component:
                         page.agregados.length() > 0,
                     ),
                     titulo="Total por filial e departamento",
+                ),
+            ),
+            bloco(
+                tabela(
+                    ["Data", "Filial", "Departamento", "Item", "Quantidade", "Chamado", "Recebido por"],
+                    rx.foreach(page.rows, _linha),
+                    "Nenhum envio com esses filtros. Mude o período ou escolha Todas.",
+                    page.rows.length() > 0,
                 ),
             ),
         ),
