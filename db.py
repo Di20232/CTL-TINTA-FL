@@ -49,6 +49,11 @@ def usa_postgres():
     return bool(DATABASE_URL)
 
 
+def no_servidor():
+    """True no Render (ele define RENDER=true): ali o SQLite some a cada deploy."""
+    return os.environ.get("RENDER", "").lower() == "true"
+
+
 class _Linha(tuple):
     """Linha do PostgreSQL que se comporta como sqlite3.Row: linha[0], linha["nome"], dict(linha)."""
 

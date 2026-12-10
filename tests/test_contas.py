@@ -138,6 +138,14 @@ class TestProtecaoDosEventos(BancoTemporario):
         gravar(self.estado(contas.criar_sessao(uid)))
         self.assertEqual(chamadas, [1])
 
+    def test_no_render_nao_oferece_criar_administrador(self):
+        from app_reflex.estados.usuarios import EntrarState
+        pode = EntrarState._pode_criar_primeiro_admin
+        with patch.dict(os.environ, {"RENDER": ""}):
+            self.assertTrue(pode())  # computador local, sem usuarios
+        with patch.dict(os.environ, {"RENDER": "true"}):
+            self.assertFalse(pode())
+
     def test_evento_de_administrador_recusa_usuario_comum(self):
         from app_reflex.estados.estado_base import exige_login
         chamadas = []
