@@ -10,6 +10,7 @@ shortcut: usa duas variaveis internas do Reflex 0.9.10 (montar o build e pular a
 compilacao); ao atualizar o Reflex, conferir se ainda existem.
 """
 
+import logging
 import os
 
 import uvicorn
@@ -18,6 +19,9 @@ from reflex_base import constants
 import db
 
 db.conferir_banco_no_servidor()
+
+# avisos do app (login, administrador) aparecem no log do Render
+logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s", force=True)
 from reflex_base.environment import environment
 
 environment.REFLEX_ENV_MODE.set(constants.Env.PROD)
