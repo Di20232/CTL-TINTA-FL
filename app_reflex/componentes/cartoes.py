@@ -35,5 +35,5 @@ def cartao_stats(titulo: str, valor, icone: str, cor: str, alerta=False) -> rx.C
         box_shadow="0 1px 2px rgba(0,0,0,0.04), 0 1px 3px rgba(0,0,0,0.06)",
         class_name="card",
         flex="1",
-        min_width="200px",
+        min_width="0",
     )

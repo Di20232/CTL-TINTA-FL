@@ -89,7 +89,7 @@ def menu_lateral() -> rx.Component:
         background="white",
         border_right=f"1px solid {BORDA}",
         z_index="40",
-        display=rx.breakpoints({"base": "none", "sm": "flex"}),
+        display=rx.breakpoints({"initial": "none", "sm": "flex"}),
     )
 
 
@@ -141,7 +141,7 @@ def nav_inferior_movel() -> rx.Component:
         border_top=f"1px solid {BORDA}",
         box_shadow="0 -4px 6px -1px rgba(0, 0, 0, 0.05), 0 -2px 4px -1px rgba(0, 0, 0, 0.03)",
         z_index="50",
-        display=rx.breakpoints({"base": "flex", "sm": "none"}),
+        display=rx.breakpoints({"initial": "flex", "sm": "none"}),
         align_items="center",
     )
 
@@ -153,11 +153,10 @@ def layout_pagina(conteudo: rx.Component) -> rx.Component:
         nav_inferior_movel(),
         rx.box(
             conteudo,
-            margin_left=rx.breakpoints({"base": "0", "sm": "16rem"}),
-            margin_bottom=rx.breakpoints({"base": "4.5rem", "sm": "0"}),
+            margin_left=rx.breakpoints({"initial": "0", "sm": "16rem"}),
+            margin_bottom=rx.breakpoints({"initial": "4.5rem", "sm": "0"}),
             min_height="100vh",
             background="#f8fafc",
-            width="100%",
         ),
         width="100%",
         min_height="100vh",

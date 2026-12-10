@@ -5,14 +5,7 @@
 import reflex as rx
 
 
-def badge_tipo(tipo: str) -> rx.Component:
-    """Badge colorido conforme o tipo do item."""
-    estilos = {
-        "Toner": ("#eff6ff", "#1d4ed8", "#bfdbfe"),
-        "Tinta": ("#faf5ff", "#6d28d9", "#e9d5ff"),
-        "Cartucho": ("#fffbeb", "#b45309", "#fde68a"),
-    }
-    fundo, texto, borda = estilos.get(tipo, ("#f8fafc", "#334155", "#e2e8f0"))
+def _selo(tipo, fundo, texto, borda) -> rx.Component:
     return rx.badge(
         tipo,
         variant="soft",
@@ -23,6 +16,17 @@ def badge_tipo(tipo: str) -> rx.Component:
         background=fundo,
         color=texto,
         border=f"1px solid {borda}",
+    )
+
+
+def badge_tipo(tipo: str) -> rx.Component:
+    """Badge colorido conforme o tipo do item."""
+    return rx.match(
+        tipo,
+        ("Toner", _selo(tipo, "#eff6ff", "#1d4ed8", "#bfdbfe")),
+        ("Tinta", _selo(tipo, "#faf5ff", "#6d28d9", "#e9d5ff")),
+        ("Cartucho", _selo(tipo, "#fffbeb", "#b45309", "#fde68a")),
+        _selo(tipo, "#f8fafc", "#334155", "#e2e8f0"),
     )
 
 

@@ -39,7 +39,7 @@ def select_de_lista(
                 rx.foreach(
                     itens,
                     lambda i: rx.select.item(
-                        i[campo_label], value=i[campo_valor]
+                        i[campo_label], value=i[campo_valor].to_string()
                     ),
                 ),
             ),

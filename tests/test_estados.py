@@ -56,6 +56,7 @@ class TestEstados(BancoTemporario):
         return estado_simples(
             self.entrada_cls, itens=self.itens, entradas=[], data="", item_id="1",
             quantidade="1", fornecedor="Teste", valor_unitario="", observacao="",
+            form_versao=0,
         )
 
     def estado_despacho(self):
@@ -66,7 +67,7 @@ class TestEstados(BancoTemporario):
             saldo_item=0, saldo_txt="", unidade="un", confirmacao_pendente=False,
             dados_pendentes={}, data="16/09/2026", filial_id="1",
             departamento_id="1", item_id="1", quantidade="2", chamado="",
-            recebedor="", observacao="",
+            recebedor="", observacao="", form_versao=0,
         )
 
     def estado_relatorio(self):
@@ -145,6 +146,29 @@ class TestEstados(BancoTemporario):
         self.assertEqual(self.total("despachos"), 0)
         self.assertFalse(estado.confirmacao_pendente)
         self.assertEqual(estado.dados_pendentes, {})
+
+    def test_formulario_so_e_recriado_quando_grava(self):
+        estado = self.estado_despacho()
+        funcao_original(self.despacho_cls, "salvar")(estado, self.formulario_despacho())
+        funcao_original(self.despacho_cls, "cancelar")(estado)
+        self.assertEqual(estado.form_versao, 0)
+        funcao_original(self.despacho_cls, "salvar")(estado, self.formulario_despacho())
+        funcao_original(self.despacho_cls, "confirmar")(estado)
+        self.assertEqual(estado.form_versao, 1)
+
+    def test_excluir_sem_vinculos_pede_confirmacao(self):
+        estado = estado_simples(
+            self.cadastros_cls,
+            ("_fechar_confirmacao", "_excluir_sem_vinculos", "_nome_do_registro"),
+            filiais=[], deptos=[], itens=self.itens, confirm_open=False,
+            _pending_payload={},
+        )
+        estado._recarregar = lambda: None
+        funcao_original(self.cadastros_cls, "excluir")(estado, "itens", 1)
+        self.assertTrue(estado.confirm_open)
+        self.assertEqual(self.total("itens"), len(self.itens))
+        funcao_original(self.cadastros_cls, "confirmar_exclusao_cascata")(estado)
+        self.assertEqual(self.total("itens"), len(self.itens) - 1)
 
     def test_relatorio_nao_soma_mililitros_com_unidades(self):
         self.entrada(5)

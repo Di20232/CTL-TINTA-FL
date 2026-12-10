@@ -209,22 +209,20 @@ class CadastrosState(EstadoBase):
 
         nome = self._nome_do_registro(tabela, registro_id)
 
-        if total_dep > 0:
-            # Registro em uso: pede confirmacao para cascata
-            logger.info(
-                "Exclusao de %s '%s' (id=%d) pendente: %d dependencias — "
-                "aguardando confirmacao do usuario",
-                tabela, nome, registro_id, total_dep,
-            )
-            self.confirm_open = True
-            self.confirm_tabela = tabela
-            self.confirm_id = registro_id
-            self.confirm_nome = nome
-            self.confirm_total = total_dep
-            self.confirm_rotulo = dep_rotulo
-            return
+        # Toda exclusao pede confirmacao, com ou sem lancamentos
+        logger.info(
+            "Exclusao de %s '%s' (id=%d) pendente: %d dependencias",
+            tabela, nome, registro_id, total_dep,
+        )
+        self.confirm_open = True
+        self.confirm_tabela = tabela
+        self.confirm_id = registro_id
+        self.confirm_nome = nome
+        self.confirm_total = total_dep
+        self.confirm_rotulo = dep_rotulo
 
-        # Sem dependencias: exclui direto
+    def _excluir_sem_vinculos(self, tabela: str, registro_id: int, nome: str):
+        """db.excluir recusa se surgiu lancamento depois da pergunta: nada em cascata."""
         try:
             excluido = db.excluir(tabela, registro_id)
         except Exception:
@@ -256,6 +254,7 @@ class CadastrosState(EstadoBase):
             "tabela": self.confirm_tabela,
             "id": int(self.confirm_id or 0),
             "nome": self.confirm_nome,
+            "total": self.confirm_total,
         }
         self._fechar_confirmacao()
 
@@ -270,6 +269,11 @@ class CadastrosState(EstadoBase):
             )
             self.notificar("Registro invalido para exclusao.", "error")
             self._pending_payload = {}
+            return
+
+        if not self._pending_payload["total"]:
+            self._pending_payload = {}
+            self._excluir_sem_vinculos(tabela, rid, nome)
             return
 
         conn = db.get_conn()

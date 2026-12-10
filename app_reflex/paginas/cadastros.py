@@ -5,7 +5,7 @@
 import reflex as rx
 
 from app_reflex.componentes import (
-    menu_lateral, toast, page_header, badge_tipo,
+    layout_pagina, toast, page_header, badge_tipo,
 )
 from app_reflex.estados import CadastrosState
 
@@ -258,7 +258,7 @@ def _bloco_cadastro_item() -> rx.Component:
                     align="start",
                     spacing="2",
                 ),
-                columns=rx.breakpoints({"base": "1", "sm": "2", "lg": "4"}),
+                columns=rx.breakpoints({"initial": "1", "sm": "2", "lg": "4"}),
                 spacing="4",
                 width="100%",
             ),
@@ -326,9 +326,13 @@ def _dialog_exclusao() -> rx.Component:
                 color="#1e293b",
             ),
             rx.alert_dialog.description(
-                f"O registro '{page.confirm_nome}' possui {page.confirm_total} "
-                f"{page.confirm_rotulo} vinculado(s). Excluir remove também "
-                f"esses lançamentos. Deseja continuar?",
+                rx.cond(
+                    page.confirm_total > 0,
+                    f"O registro '{page.confirm_nome}' possui {page.confirm_total} "
+                    f"{page.confirm_rotulo} vinculado(s). Excluir remove também "
+                    f"esses lançamentos. Deseja continuar?",
+                    f"Excluir '{page.confirm_nome}'? Não dá para desfazer.",
+                ),
                 font_size="0.875rem",
                 color="#475569",
                 margin_top="0.5rem",
@@ -344,7 +348,7 @@ def _dialog_exclusao() -> rx.Component:
                 ),
                 rx.alert_dialog.action(
                     rx.button(
-                        "Excluir tudo",
+                        rx.cond(page.confirm_total > 0, "Excluir tudo", "Excluir"),
                         on_click=page.confirmar_exclusao_cascata,
                         background="#dc2626",
                         color="white",
@@ -365,9 +369,7 @@ def _dialog_exclusao() -> rx.Component:
 
 def cadastros() -> rx.Component:
     page = CadastrosState
-    return rx.box(
-        menu_lateral(),
-        rx.box(
+    conteudo = rx.box(
             toast(),
             _dialog_exclusao(),
             rx.container(
@@ -376,7 +378,7 @@ def cadastros() -> rx.Component:
                     rx.grid(
                         _bloco_cadastro_filial(),
                         _bloco_cadastro_depto(),
-                        columns=rx.breakpoints({"base": "1", "lg": "2"}),
+                        columns=rx.breakpoints({"initial": "1", "lg": "2"}),
                         spacing="4",
                         width="100%",
                     ),
@@ -384,13 +386,12 @@ def cadastros() -> rx.Component:
                     width="100%",
                     spacing="6",
                 ),
-                padding=rx.breakpoints({"base": "1rem", "sm": "2rem"}),
+                padding=rx.breakpoints({"initial": "1rem", "sm": "2rem"}),
                 max_width="80rem",
             ),
-            margin_left=rx.breakpoints({"base": "4rem", "sm": "16rem"}),
-            min_height="100vh",
-            background="#f8fafc",
-        ),
+        )
+    return rx.box(
+        layout_pagina(conteudo),
         on_mount=page.carregar,
         width="100%",
         min_height="100vh",

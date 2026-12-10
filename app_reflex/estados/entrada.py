@@ -28,6 +28,7 @@ class EntradaState(EstadoBase):
     valor_unitario: str = ""
     observacao: str = ""
     unidade: str = "un"
+    form_versao: int = 0  # muda so quando grava: recria o formulario vazio
 
     @rx.event
     def carregar(self):
@@ -128,6 +129,7 @@ class EntradaState(EstadoBase):
             item.get("nome"), item["id"], qtd, valor, fornecedor,
         )
         self.notificar("Entrada registrada com sucesso!", "success")
+        self.form_versao += 1
         try:
             # Recarrega tabela (com texto de quantidade ja formatado por unidade)
             mapa = tipo_por_nome(self.itens)

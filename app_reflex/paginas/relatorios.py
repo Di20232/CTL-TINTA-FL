@@ -5,7 +5,7 @@
 import reflex as rx
 
 from app_reflex.componentes import (
-    menu_lateral, toast, page_header,
+    layout_pagina, toast, page_header,
 )
 from app_reflex.estados import RelatoriosState
 
@@ -117,7 +117,7 @@ def _bloco_filtros() -> rx.Component:
                     align="start",
                     spacing="2",
                 ),
-                columns=rx.breakpoints({"base": "1", "sm": "2", "lg": "3", "xl": "6"}),
+                columns=rx.breakpoints({"initial": "1", "sm": "2", "lg": "3", "xl": "6"}),
                 spacing="4",
                 width="100%",
             ),
@@ -135,9 +135,7 @@ def _bloco_filtros() -> rx.Component:
 
 def relatorios() -> rx.Component:
     page = RelatoriosState
-    return rx.box(
-        menu_lateral(),
-        rx.box(
+    conteudo = rx.box(
             toast(),
             rx.container(
                 rx.vstack(
@@ -174,6 +172,7 @@ def relatorios() -> rx.Component:
                         spacing="4",
                         align="center",
                         width="100%",
+                        wrap="wrap",
                         margin_bottom="1rem",
                     ),
                     # Tabela de despachos
@@ -253,13 +252,12 @@ def relatorios() -> rx.Component:
                     width="100%",
                     spacing="6",
                 ),
-                padding=rx.breakpoints({"base": "1rem", "sm": "2rem"}),
+                padding=rx.breakpoints({"initial": "1rem", "sm": "2rem"}),
                 max_width="80rem",
             ),
-            margin_left=rx.breakpoints({"base": "4rem", "sm": "16rem"}),
-            min_height="100vh",
-            background="#f8fafc",
-        ),
+        )
+    return rx.box(
+        layout_pagina(conteudo),
         on_mount=page.carregar,
         width="100%",
         min_height="100vh",

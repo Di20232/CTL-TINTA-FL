@@ -38,6 +38,7 @@ class DespachoState(EstadoBase):
 
     confirmacao_pendente: bool = False
     dados_pendentes: dict = {}
+    form_versao: int = 0  # muda so quando grava: recria o formulario vazio
 
     def _item_por_id(self, item_id: str):
         """Retorna o dict do item pelo id (string). None se nao achar."""
@@ -67,6 +68,10 @@ class DespachoState(EstadoBase):
         except Exception:
             logger.exception("Erro ao carregar dados para despacho")
             self.notificar("Erro ao carregar dados para despacho.", "error")
+
+    @rx.event
+    def mudar_data(self, valor: str):
+        self.data = valor
 
     @rx.event
     def ao_mudar_item(self, valor: str):
@@ -212,7 +217,6 @@ class DespachoState(EstadoBase):
         self.confirmacao_pendente = False
         self.dados_pendentes = {}
         self.notificar("Despacho cancelado.", "info")
-        self._limpar_form()
 
     def _pos_salvar(self):
         """Apos registrar o despacho: notifica, recarrega tabela, limpa form."""
@@ -226,6 +230,7 @@ class DespachoState(EstadoBase):
             d["qtd_txt"] = formatar_despacho(d["quantidade"], d["tipo"])
             d["unidade"] = unidade_despacho_do_tipo(d["tipo"])
         self._limpar_form()
+        self.form_versao += 1
         self.saldo_item = 0
         self.saldo_txt = ""
 
