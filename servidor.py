@@ -14,6 +14,10 @@ import os
 
 import uvicorn
 from reflex_base import constants
+
+import db
+
+db.conferir_banco_no_servidor()
 from reflex_base.environment import environment
 
 environment.REFLEX_ENV_MODE.set(constants.Env.PROD)

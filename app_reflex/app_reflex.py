@@ -19,11 +19,8 @@ def index() -> rx.Component:
     return dashboard.dashboard()
 
 
-# No Render, sem banco, o app cairia no SQLite temporario e ofereceria criar o
-# primeiro administrador a quem chegasse primeiro: melhor nao subir.
-if db.no_servidor() and not db.usa_postgres():
-    raise RuntimeError("DATABASE_URL nao definida no Render. Configure o banco antes de publicar.")
-
+# A trava de "sem banco no Render" fica em servidor.py: o build so compila as
+# telas e nao precisa do banco.
 # Garante que as tabelas existam (idempotente; banco ja pode existir)
 db.init_db()
 if db.usa_postgres():
