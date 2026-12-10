@@ -95,6 +95,33 @@ class TestContas(BancoTemporario):
         self.assertTrue(contas.autenticar("dono", "senha-forte-1")[0]["admin"])
 
 
+class TestRedefinirAdmin(BancoTemporario):
+    def test_redefinir_recupera_o_acesso_de_um_login_existente(self):
+        uid = contas.criar_usuario("Diego", "diego", "senha-antiga-1")
+        contas.definir_usuario_ativo(uid, True)
+        sessao = contas.criar_sessao(uid)
+        ambiente = {"ADMIN_LOGIN": " Diego ", "ADMIN_SENHA": "senha-nova-22", "ADMIN_REDEFINIR": "sim"}
+        with patch.dict(os.environ, ambiente):
+            contas.garantir_admin_inicial()
+        usuario, _ = contas.autenticar("diego", "senha-nova-22")
+        self.assertTrue(usuario and usuario["admin"])
+        self.assertIsNone(contas.autenticar("diego", "senha-antiga-1")[0])
+        self.assertIsNone(contas.usuario_da_sessao(sessao))
+        self.assertEqual(contas.contar_usuarios(), 1)
+
+    def test_redefinir_cria_o_login_se_nao_existe(self):
+        contas.criar_usuario("Outro", "outro", "senha-forte-1", admin=True)
+        with patch.dict(os.environ, {"ADMIN_LOGIN": "diego", "ADMIN_SENHA": "senha-nova-22", "ADMIN_REDEFINIR": "sim"}):
+            contas.garantir_admin_inicial()
+        self.assertTrue(contas.autenticar("diego", "senha-nova-22")[0]["admin"])
+
+    def test_sem_redefinir_nada_muda_quando_ja_ha_usuarios(self):
+        contas.criar_usuario("Diego", "diego", "senha-antiga-1", admin=True)
+        with patch.dict(os.environ, {"ADMIN_LOGIN": "diego", "ADMIN_SENHA": "senha-nova-22", "ADMIN_REDEFINIR": ""}):
+            contas.garantir_admin_inicial()
+        self.assertIsNotNone(contas.autenticar("diego", "senha-antiga-1")[0])
+
+
 @unittest.skipUnless(importlib.util.find_spec("reflex"), "Reflex nao instalado")
 class TestProtecaoDosEventos(BancoTemporario):
     # eventos que nao leem nem gravam dados: fecham janelas, limpam formulario ou sao o proprio login

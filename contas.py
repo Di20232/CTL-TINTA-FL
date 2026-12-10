@@ -210,14 +210,27 @@ def definir_usuario_ativo(usuario_id, ativo):
 def garantir_admin_inicial():
     """No Render: sem nenhum usuario, cria o administrador de ADMIN_LOGIN/ADMIN_SENHA.
 
-    Sem usuarios e sem essas variaveis o app nao sobe, para nao ficar aberto.
+    Com ADMIN_REDEFINIR=sim, cria esse login ou, se ja existir, troca a senha dele,
+    torna administrador ativo e derruba as sessoes. Serve para recuperar o acesso;
+    depois apague ADMIN_REDEFINIR, senao a senha volta a cada reinicio.
+    Sem usuarios e sem as variaveis o app nao sobe, para nao ficar aberto.
     """
-    if contar_usuarios():
+    redefinir = os.environ.get("ADMIN_REDEFINIR", "").strip().lower() in ("1", "sim", "true")
+    if contar_usuarios() and not redefinir:
         return
-    login, senha = os.environ.get("ADMIN_LOGIN", "").strip(), os.environ.get("ADMIN_SENHA", "")
+    login, senha = normalizar_login(os.environ.get("ADMIN_LOGIN", "")), os.environ.get("ADMIN_SENHA", "")
     if not login or validar_senha(senha):
         raise RuntimeError(
-            "Nenhum usuario cadastrado. Defina ADMIN_LOGIN e ADMIN_SENHA (8+ caracteres) para criar o administrador."
+            "Defina ADMIN_LOGIN e ADMIN_SENHA (8+ caracteres) para criar ou redefinir o administrador "
+            f"(login com {len(login)} caracteres, senha com {len(senha)})."
         )
-    criar_usuario(os.environ.get("ADMIN_NOME", "Administrador"), login, senha, admin=True)
-    logger.warning("Administrador inicial '%s' criado a partir das variaveis de ambiente", login)
+    with closing(db.get_conn()) as conn:
+        existente = conn.execute("SELECT id FROM usuarios WHERE login = ?", (login,)).fetchone()
+    if existente is None:
+        criar_usuario(os.environ.get("ADMIN_NOME", "Administrador"), login, senha, admin=True)
+        logger.warning("Administrador '%s' criado a partir das variaveis de ambiente", login)
+        return
+    redefinir_senha(existente["id"], senha)
+    with closing(db.get_conn()) as conn, conn:
+        conn.execute("UPDATE usuarios SET admin = 1, ativo = 1 WHERE id = ?", (existente["id"],))
+    logger.warning("Senha do administrador '%s' redefinida por ADMIN_REDEFINIR. Apague essa variavel.", login)
