@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "br.ctltinta.app",
+      "sha256_cert_fingerprints": [
+        "B4:79:44:F5:5E:EB:89:1D:A9:D7:C1:DC:28:11:7F:CA:6F:69:B7:A2:59:51:E4:01:76:CF:48:FA:53:3A:6C:C1"
+      ]
+    }
+  }
+]

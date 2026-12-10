@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Controle de Tinta">
+  <defs>
+    <!-- o desenho fica dentro do circulo central de 80%: serve como icone "maskable" no Android -->
+    <clipPath id="corpo">
+      <path d="M176 204 Q176 174 206 174 L306 174 Q336 174 336 204 L336 402 Q336 434 304 434 L208 434 Q176 434 176 402 Z"/>
+    </clipPath>
+    <linearGradient id="tinta" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3b7bff"/>
+      <stop offset="1" stop-color="#1747a6"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" fill="#12233f"/>
+  <!-- bico e tampa -->
+  <path d="M240 98 L256 62 L272 98 Z" fill="#f2a900"/>
+  <rect x="222" y="96" width="68" height="50" rx="10" fill="#f2a900"/>
+  <rect x="230" y="144" width="52" height="32" fill="#d7deea"/>
+  <!-- garrafa -->
+  <path d="M176 204 Q176 174 206 174 L306 174 Q336 174 336 204 L336 402 Q336 434 304 434 L208 434 Q176 434 176 402 Z" fill="#eef2f8"/>
+  <g clip-path="url(#corpo)">
+    <path d="M170 284 C210 262 248 306 290 284 S336 270 342 276 L342 440 L170 440 Z" fill="url(#tinta)"/>
+  </g>
+  <!-- gota no rotulo e brilho do vidro -->
+  <path d="M256 318 C256 318 228 352 228 370 A28 28 0 0 0 284 370 C284 352 256 318 256 318 Z" fill="#ffffff"/>
+  <rect x="194" y="200" width="12" height="190" rx="6" fill="#ffffff" opacity="0.45"/>
+</svg>
