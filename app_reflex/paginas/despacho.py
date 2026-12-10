@@ -28,6 +28,7 @@ def _linha(item: dict) -> rx.Component:
         ),
         celula_opcional(item["chamado"]),
         celula_opcional(item["recebido_por"]),
+        celula_opcional(item["registrado_por"]),
         celula_estorno(item),
     )
 
@@ -133,7 +134,7 @@ def despacho() -> rx.Component:
             bloco(_formulario(), max_width="38rem"),
             bloco(
                 tabela(
-                    ["Data", "Filial", "Departamento", "Item", "Quantidade", "Chamado", "Recebido por", "Correção"],
+                    ["Data", "Filial", "Departamento", "Item", "Quantidade", "Chamado", "Recebido por", "Registrado por", "Correção"],
                     rx.foreach(page.despachos, _linha),
                     "Nenhum envio registrado ainda. Use o formulário acima.",
                     page.despachos.length() > 0,

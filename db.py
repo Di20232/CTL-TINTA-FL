@@ -548,7 +548,8 @@ def definir_ativo(tabela, registro_id, ativo):
         conn.close()
 
 
-def inserir_entrada(data_iso, item_id, quantidade, fornecedor, valor_unitario, observacao):
+def inserir_entrada(data_iso, item_id, quantidade, fornecedor, valor_unitario, observacao,
+                    registrado_por=None):
     """Registra uma entrada de estoque (compra).
 
     Levanta ValueError para dado invalido (data impossivel, quantidade nao
@@ -563,9 +564,11 @@ def inserir_entrada(data_iso, item_id, quantidade, fornecedor, valor_unitario, o
     conn = get_conn()
     try:
         cur = conn.execute(
-            """INSERT INTO entradas (data, item_id, quantidade, fornecedor, valor_unitario, observacao)
-               VALUES (?, ?, ?, ?, ?, ?) RETURNING id""",
-            (data_iso, item_id, quantidade, fornecedor or None, valor_unitario, observacao or None),
+            """INSERT INTO entradas (data, item_id, quantidade, fornecedor, valor_unitario, observacao,
+                                     registrado_por)
+               VALUES (?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+            (data_iso, item_id, quantidade, fornecedor or None, valor_unitario, observacao or None,
+             registrado_por or None),
         )
         novo_id = cur.fetchone()[0]
         conn.commit()
@@ -580,7 +583,7 @@ def inserir_entrada(data_iso, item_id, quantidade, fornecedor, valor_unitario, o
 
 
 def inserir_despacho(data_iso, filial_id, departamento_id, item_id, quantidade,
-                     numero_chamado, recebido_por, observacao):
+                     numero_chamado, recebido_por, observacao, registrado_por=None):
     """Registra um despacho para filial.
 
     Mesmo contrato de inserir_entrada: ValueError para dado invalido,
@@ -593,10 +596,10 @@ def inserir_despacho(data_iso, filial_id, departamento_id, item_id, quantidade,
         cur = conn.execute(
             """INSERT INTO despachos
                (data, filial_id, departamento_id, item_id, quantidade,
-                numero_chamado, recebido_por, observacao)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
+                numero_chamado, recebido_por, observacao, registrado_por)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id""",
             (data_iso, filial_id, departamento_id, item_id, quantidade,
-             numero_chamado or None, recebido_por or None, observacao or None),
+             numero_chamado or None, recebido_por or None, observacao or None, registrado_por or None),
         )
         novo_id = cur.fetchone()[0]
         conn.commit()
@@ -645,7 +648,8 @@ def ultimas_entradas(limite=200):
     conn = get_conn()
     try:
         rows = conn.execute(
-            """SELECT e.id, e.data, i.nome, e.quantidade, e.fornecedor, e.valor_unitario, e.observacao, e.estornado_em
+            """SELECT e.id, e.data, i.nome, e.quantidade, e.fornecedor, e.valor_unitario, e.observacao, e.estornado_em,
+                      e.registrado_por
                FROM entradas e JOIN itens i ON i.id = e.item_id
                ORDER BY e.data DESC, e.id DESC LIMIT ?""",
             (limite,),
@@ -665,7 +669,8 @@ def ultimos_despachos(limite=200):
         rows = conn.execute(
             """SELECT d.id, d.data, f.nome AS filial, dp.nome AS departamento,
                       i.nome AS item, d.quantidade,
-                      d.numero_chamado, d.recebido_por, d.observacao, d.estornado_em
+                      d.numero_chamado, d.recebido_por, d.observacao, d.estornado_em,
+                      d.registrado_por
                FROM despachos d
                JOIN filiais f ON f.id = d.filial_id
                JOIN departamentos dp ON dp.id = d.departamento_id

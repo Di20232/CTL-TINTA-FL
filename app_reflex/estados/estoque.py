@@ -8,7 +8,7 @@ import reflex as rx
 
 import db
 from app_reflex.estados._helpers import nivel
-from app_reflex.estados.estado_base import EstadoBase
+from app_reflex.estados.estado_base import EstadoBase, exige_login
 from app_reflex.util_unidade import numero_br, unidade_do_tipo
 
 logger = logging.getLogger(__name__)
@@ -49,14 +49,17 @@ class EstoqueState(EstadoBase):
         return sum(1 for r in self.estoque if r["baixo"])
 
     @rx.event
+    @exige_login
     def buscar(self, texto: str):
         self.busca = texto
 
     @rx.event
+    @exige_login
     def mostrar_so_falta(self, sim: bool):
         self.so_falta = sim
 
     @rx.event
+    @exige_login
     def carregar(self):
         try:
             self.estoque = preparar_estoque()

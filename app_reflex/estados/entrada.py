@@ -10,7 +10,7 @@ import reflex as rx
 import db
 
 from app_reflex.estados._helpers import _rows_to_dicts, achar_por_nome, nivel
-from app_reflex.estados.estado_base import EstadoBase
+from app_reflex.estados.estado_base import EstadoBase, exige_login
 from app_reflex.util_unidade import unidade_do_tipo, numero_br, validar_quantidade, tipo_por_nome
 
 logger = logging.getLogger(__name__)
@@ -48,6 +48,7 @@ class EntradaState(EstadoBase):
     form_versao: int = 0  # muda so quando grava: recria o formulario vazio
 
     @rx.event
+    @exige_login
     def carregar(self):
         try:
             self.itens = _rows_to_dicts(db.listar_itens(so_ativos=True))
@@ -62,6 +63,7 @@ class EntradaState(EstadoBase):
             self.notificar("Erro ao carregar dados. Contate o suporte.", "error")
 
     @rx.event
+    @exige_login
     def ao_mudar_item(self, nome: str):
         """Mostra o medidor e a unidade quando o nome digitado bate com um item."""
         item = achar_por_nome(self.itens, nome)
@@ -85,6 +87,7 @@ class EntradaState(EstadoBase):
         self.form_versao += 1
 
     @rx.event
+    @exige_login
     def estornar(self, registro_id: int):
         """Usado pelo botao Estornar da lista e pelo Desfazer do aviso."""
         self.estorno_id = 0
@@ -100,6 +103,7 @@ class EntradaState(EstadoBase):
             self.notificar("Erro ao estornar o recebimento.", "error")
 
     @rx.event
+    @exige_login
     def salvar(self, form_data: dict):
         # Usa data atual automaticamente (timestamp)
         data_iso = db.hoje_iso()
@@ -158,7 +162,8 @@ class EntradaState(EstadoBase):
 
         try:
             novo = db.inserir_entrada(
-                data_iso, item["id"], qtd, fornecedor, valor, observacao
+                data_iso, item["id"], qtd, fornecedor, valor, observacao,
+                registrado_por=self.usuario_nome,
             )
         except ValueError as exc:
             logger.warning("Entrada recusada (item_id=%s): %s", item["id"], exc)

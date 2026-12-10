@@ -18,12 +18,14 @@ from tests.test_regressoes import BancoTemporario
 
 def funcao_original(classe, nome):
     metodo = getattr(classe, nome)
-    # Reflex transforma metodos publicos em EventHandler e guarda a funcao em fn.
-    return getattr(metodo, "fn", metodo)
+    # Reflex transforma metodos publicos em EventHandler e guarda a funcao em fn;
+    # exige_login envolve a funcao: o login e testado a parte.
+    fn = getattr(metodo, "fn", metodo)
+    return getattr(fn, "__wrapped__", fn)
 
 
 def estado_simples(classe, metodos=(), **campos):
-    estado = types.SimpleNamespace(msg="", tipo_msg="", **campos)
+    estado = types.SimpleNamespace(msg="", tipo_msg="", usuario_nome="Pessoa teste", **campos)
 
     def notificar(texto, tipo="success"):
         estado.msg = texto
