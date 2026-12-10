@@ -1,2 +1,3 @@
-
 reflex==0.9.10.post2
+# so e usado no Render (DATABASE_URL); o uso local com SQLite nao precisa dele
+psycopg[binary]==3.3.10

@@ -1,0 +1,25 @@
+# Blueprint do Render: um servico web gratis, com o banco no Neon.
+# As telas sao compiladas no build; servidor.py so as serve. Compilar na partida
+# (reflex run --env prod) passa dos 512 MB do plano gratis (medido: ~740 MB).
+# Passo a passo em PUBLICAR_NO_RENDER.md.
+services:
+  - type: web
+    name: ctl-tinta
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt && reflex export --frontend-only --no-zip --env prod
+    startCommand: python servidor.py
+    healthCheckPath: /ping
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: TZ
+        value: America/Sao_Paulo
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_LOGIN
+        sync: false
+      - key: ADMIN_NOME
+        sync: false
+      - key: ADMIN_SENHA
+        sync: false

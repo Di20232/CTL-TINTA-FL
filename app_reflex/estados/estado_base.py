@@ -15,7 +15,8 @@ import db
 logger = logging.getLogger(__name__)
 
 REVALIDAR_A_CADA = 60  # segundos entre conferencias da sessao no banco
-EM_PRODUCAO = bool(os.environ.get("DATABASE_URL"))
+# o cookie e configurado quando as telas sao compiladas (no build do Render)
+EM_PRODUCAO = bool(os.environ.get("DATABASE_URL") or os.environ.get("RENDER_EXTERNAL_URL"))
 
 
 def _conferir(estado, so_admin=False):
