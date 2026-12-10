@@ -41,11 +41,13 @@ class DashboardState(EstadoBase):
                 d["tipo"] = mapa.get(str(d["item"]).lower(), "Toner")
                 # Historico de despacho em ml para Tinta / un para demais
                 d["qtd_txt"] = formatar_despacho(d["quantidade"], d["tipo"])
+                d["data"] = db.to_display(d["data"])
                 d["unidade"] = unidade_despacho_do_tipo(d["tipo"])
             self.ult_entradas = _rows_to_dicts(dados["ult_entradas"])
             for e in self.ult_entradas:
                 e["tipo"] = mapa.get(str(e["nome"]).lower(), "Toner")
                 e["qtd_txt"] = f"{numero_br(e['quantidade'])} {unidade_do_tipo(e['tipo'])}"
+                e["data"] = db.to_display(e["data"])
                 e["unidade"] = unidade_do_tipo(e["tipo"])
         except Exception:
             logger.exception("Erro ao carregar dados do dashboard")

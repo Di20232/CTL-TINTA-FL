@@ -61,7 +61,7 @@ class TestEstados(BancoTemporario):
 
     def estado_despacho(self):
         return estado_simples(
-            self.despacho_cls, ("_item_por_id", "_pos_salvar", "_limpar_form"),
+            self.despacho_cls, ("_item_por_id", "_pos_salvar", "_medir"),
             itens=self.itens, filiais=[{"id": 1, "nome": "Filial teste"}],
             deptos=[{"id": 1, "nome": "TI teste"}], despachos=[],
             saldo_item=0, saldo_txt="", unidade="un", confirmacao_pendente=False,
@@ -169,6 +169,35 @@ class TestEstados(BancoTemporario):
         self.assertEqual(self.total("itens"), len(self.itens))
         funcao_original(self.cadastros_cls, "confirmar_exclusao_cascata")(estado)
         self.assertEqual(self.total("itens"), len(self.itens) - 1)
+
+    def test_envio_aceita_nomes_e_data_do_seletor(self):
+        estado = self.estado_despacho()
+        filial, item = estado.filiais[0]["nome"], "Toner teste"
+        self.entrada(5)
+        funcao_original(self.despacho_cls, "salvar")(estado, {
+            "data": "2026-09-16", "filial": filial.upper(), "departamento_id": "1",
+            "item": item, "quantidade": "2",
+        })
+        self.assertEqual(self.total("despachos"), 1)
+        self.assertEqual(estado.desfazer_tabela, "despachos")
+        funcao_original(self.despacho_cls, "estornar")(
+            self.estado_com_estorno(estado), estado.desfazer_id
+        )
+        self.assertEqual(db.saldo_atual(1), 5)
+        self.assertEqual(self.total("despachos"), 1)  # continua no historico
+
+    def estado_com_estorno(self, estado):
+        estado.estorno_id = 0
+        return estado
+
+    def test_envio_com_filial_fora_da_lista_nao_grava(self):
+        estado = self.estado_despacho()
+        funcao_original(self.despacho_cls, "salvar")(estado, {
+            "data": "16/09/2026", "filial": "1", "departamento_id": "1",
+            "item": estado.itens[0]["nome"], "quantidade": "1",
+        })
+        self.assertEqual(estado.tipo_msg, "error")
+        self.assertEqual(self.total("despachos"), 0)
 
     def test_relatorio_nao_soma_mililitros_com_unidades(self):
         self.entrada(5)

@@ -9,11 +9,23 @@ import reflex as rx
 
 import db
 
-from app_reflex.estados._helpers import _rows_to_dicts
+from app_reflex.estados._helpers import _rows_to_dicts, achar_por_nome, nivel
 from app_reflex.estados.estado_base import EstadoBase
 from app_reflex.util_unidade import unidade_do_tipo, numero_br, validar_quantidade, tipo_por_nome
 
 logger = logging.getLogger(__name__)
+
+
+def _recebimentos(itens):
+    """Ultimos recebimentos prontos para a tabela (inclui estornados, marcados)."""
+    mapa = tipo_por_nome(itens)
+    linhas = _rows_to_dicts(db.ultimas_entradas(100))
+    for e in linhas:
+        e["tipo"] = mapa.get(str(e["nome"]).lower(), "Toner")
+        e["qtd_txt"] = f"{numero_br(e['quantidade'])} {unidade_do_tipo(e['tipo'])}"
+        e["data"] = db.to_display(e["data"])
+        e["estornado"] = f"Estornado em {db.to_display(e['estornado_em'])}" if e["estornado_em"] else ""
+    return linhas
 
 
 class EntradaState(EstadoBase):
@@ -28,32 +40,64 @@ class EntradaState(EstadoBase):
     valor_unitario: str = ""
     observacao: str = ""
     unidade: str = "un"
+    saldo_txt: str = ""
+    minimo_txt: str = ""
+    nivel_pct: float = 0
+    minimo_pct: float = 0
+    saldo_baixo: bool = False
     form_versao: int = 0  # muda so quando grava: recria o formulario vazio
 
     @rx.event
     def carregar(self):
         try:
             self.itens = _rows_to_dicts(db.listar_itens())
-            mapa = tipo_por_nome(self.itens)
-            self.entradas = _rows_to_dicts(db.ultimas_entradas(100))
-            for e in self.entradas:
-                e["tipo"] = mapa.get(str(e["nome"]).lower(), "Toner")
-                e["qtd_txt"] = f"{numero_br(e['quantidade'])} {unidade_do_tipo(e['tipo'])}"
-                e["unidade"] = unidade_do_tipo(e["tipo"])
+            self.entradas = _recebimentos(self.itens)
             self.data = db.hoje()
-            self.unidade = unidade_do_tipo(
-                self.itens[0]["tipo"] if self.itens else "Toner"
-            )
+            self.estorno_id = 0
+            self.item_id = ""
+            self.saldo_txt = ""
+            self.unidade = "un"
         except Exception:
             logger.exception("Falha ao carregar pagina de entrada")
             self.notificar("Erro ao carregar dados. Contate o suporte.", "error")
 
     @rx.event
-    def ao_mudar_item(self, valor: str):
-        """Atualiza o rotulo de unidade quando o item selecionado muda."""
-        self.item_id = str(valor or "")
-        item = next((i for i in self.itens if str(i["id"]) == self.item_id), None)
-        self.unidade = unidade_do_tipo(item["tipo"]) if item else self.unidade
+    def ao_mudar_item(self, nome: str):
+        """Mostra o medidor e a unidade quando o nome digitado bate com um item."""
+        item = achar_por_nome(self.itens, nome)
+        self.item_id = str(item["id"]) if item else ""
+        if not item:
+            self.saldo_txt = ""
+            return
+        minimo = item.get("estoque_minimo") or 0
+        saldo = db.saldo_atual(item["id"])
+        self.unidade = unidade_do_tipo(item["tipo"])
+        self.saldo_txt = f"{numero_br(saldo)} {self.unidade}"
+        self.minimo_txt = f"{numero_br(minimo)} {self.unidade}"
+        self.nivel_pct, self.minimo_pct = nivel(saldo, minimo)
+        self.saldo_baixo = bool(minimo and saldo <= minimo)
+
+    @rx.event
+    def limpar(self):
+        self.item_id = ""
+        self.saldo_txt = ""
+        self.unidade = "un"
+        self.form_versao += 1
+
+    @rx.event
+    def estornar(self, registro_id: int):
+        """Usado pelo botao Estornar da lista e pelo Desfazer do aviso."""
+        self.estorno_id = 0
+        try:
+            if not db.estornar("entradas", int(registro_id)):
+                self.notificar("Esse recebimento já estava estornado.", "info")
+                return
+            self.entradas = _recebimentos(self.itens)
+            self.saldo_txt = ""
+            self.notificar("Recebimento estornado: o saldo foi ajustado.", "success")
+        except Exception:
+            logger.exception("Erro ao estornar entrada id=%s", registro_id)
+            self.notificar("Erro ao estornar o recebimento.", "error")
 
     @rx.event
     def salvar(self, form_data: dict):
@@ -73,12 +117,16 @@ class EntradaState(EstadoBase):
         observacao = campo("observacao")
 
         # Valida item: deve existir entre os itens reais do banco
-        item = next((i for i in self.itens if str(i["id"]) == item_id), None)
+        # a tela envia o nome digitado; o id continua aceito
+        if "item" in form_data:
+            item = achar_por_nome(self.itens, campo("item"))
+        else:
+            item = next((i for i in self.itens if str(i["id"]) == item_id), None)
         if item is None:
             logger.warning(
                 "Tentativa de entrada com item invalido: item_id=%s", item_id
             )
-            self.notificar("Selecione um item válido.", "error")
+            self.notificar("Escolha um item da lista.", "error")
             return
 
         qtd, err = validar_quantidade(qtd_str, item["tipo"])
@@ -109,7 +157,7 @@ class EntradaState(EstadoBase):
                 return
 
         try:
-            db.inserir_entrada(
+            novo = db.inserir_entrada(
                 data_iso, item["id"], qtd, fornecedor, valor, observacao
             )
         except ValueError as exc:
@@ -128,22 +176,14 @@ class EntradaState(EstadoBase):
             "Entrada registrada: item=%s (id=%s) qtd=%s valor=%s fornecedor=%s",
             item.get("nome"), item["id"], qtd, valor, fornecedor,
         )
-        self.notificar("Recebimento registrado!", "success")
+        self.notificar(f"Recebimento registrado: {item['nome']}.", "success")
+        self.desfazer_tabela = "entradas"
+        self.desfazer_id = novo
         self.form_versao += 1
+        self.item_id = ""
+        self.saldo_txt = ""
+        self.unidade = "un"
         try:
-            # Recarrega tabela (com texto de quantidade ja formatado por unidade)
-            mapa = tipo_por_nome(self.itens)
-            self.entradas = _rows_to_dicts(db.ultimas_entradas(100))
-            for e in self.entradas:
-                e["tipo"] = mapa.get(str(e["nome"]).lower(), "Toner")
-                e["qtd_txt"] = f"{numero_br(e['quantidade'])} {unidade_do_tipo(e['tipo'])}"
-                e["unidade"] = unidade_do_tipo(e["tipo"])
-            self.data = db.hoje()
+            self.entradas = _recebimentos(self.itens)
         except Exception:
             logger.exception("Falha ao recarregar tabela de entradas apos registro")
-        finally:
-            self.item_id = ""
-            self.quantidade = ""
-            self.fornecedor = ""
-            self.valor_unitario = ""
-            self.observacao = ""

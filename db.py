@@ -43,6 +43,25 @@ def get_conn():
     return conn
 
 
+def _migrar_estorno(conn):
+    """Acrescenta estornado_em a bancos antigos, copiando o arquivo antes se houver dados."""
+    faltam = [
+        t for t in ("entradas", "despachos")
+        if "estornado_em" not in [c[1] for c in conn.execute(f"PRAGMA table_info({t})")]
+    ]
+    if not faltam:
+        return
+    if any(conn.execute(f"SELECT 1 FROM {t} LIMIT 1").fetchone() for t in faltam):
+        carimbo = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+        copia = sqlite3.connect(f"{DB_PATH}.bak-antes-estorno-{carimbo}")
+        try:
+            conn.backup(copia)
+        finally:
+            copia.close()
+    for t in faltam:
+        conn.execute(f"ALTER TABLE {t} ADD COLUMN estornado_em TEXT")
+
+
 def init_db():
     """Cria as tabelas se nao existirem."""
     conn = get_conn()
@@ -102,6 +121,7 @@ def init_db():
             BEGIN SELECT RAISE(ABORT, 'item: estoque minimo negativo'); END;
             """
         )
+        _migrar_estorno(conn)
         conn.commit()
     except sqlite3.Error:
         logger.exception("Erro ao inicializar o banco de dados em %s", DB_PATH)
@@ -157,11 +177,11 @@ def saldo_atual(item_id):
     conn = get_conn()
     try:
         entradas = conn.execute(
-            "SELECT COALESCE(SUM(quantidade), 0) FROM entradas WHERE item_id = ?",
+            "SELECT COALESCE(SUM(quantidade), 0) FROM entradas WHERE item_id = ? AND estornado_em IS NULL",
             (item_id,),
         ).fetchone()[0]
         saidas = conn.execute(
-            "SELECT COALESCE(SUM(quantidade), 0) FROM despachos WHERE item_id = ?",
+            "SELECT COALESCE(SUM(quantidade), 0) FROM despachos WHERE item_id = ? AND estornado_em IS NULL",
             (item_id,),
         ).fetchone()[0]
         return entradas - saidas
@@ -180,11 +200,11 @@ def saldo_itens():
         result = {}
         for (iid,) in itens:
             ent = conn.execute(
-                "SELECT COALESCE(SUM(quantidade), 0) FROM entradas WHERE item_id = ?",
+                "SELECT COALESCE(SUM(quantidade), 0) FROM entradas WHERE item_id = ? AND estornado_em IS NULL",
                 (iid,),
             ).fetchone()[0]
             sai = conn.execute(
-                "SELECT COALESCE(SUM(quantidade), 0) FROM despachos WHERE item_id = ?",
+                "SELECT COALESCE(SUM(quantidade), 0) FROM despachos WHERE item_id = ? AND estornado_em IS NULL",
                 (iid,),
             ).fetchone()[0]
             result[iid] = ent - sai
@@ -331,12 +351,13 @@ def inserir_entrada(data_iso, item_id, quantidade, fornecedor, valor_unitario, o
         _validar_numero(valor_unitario, "Valor unitario", minimo=0)
     conn = get_conn()
     try:
-        conn.execute(
+        cur = conn.execute(
             """INSERT INTO entradas (data, item_id, quantidade, fornecedor, valor_unitario, observacao)
                VALUES (?, ?, ?, ?, ?, ?)""",
             (data_iso, item_id, quantidade, fornecedor or None, valor_unitario, observacao or None),
         )
         conn.commit()
+        return cur.lastrowid
     except sqlite3.Error:
         logger.exception(
             "Erro ao inserir entrada (item_id=%s, qtd=%s)", item_id, quantidade,
@@ -357,7 +378,7 @@ def inserir_despacho(data_iso, filial_id, departamento_id, item_id, quantidade,
     _validar_numero(quantidade, "Quantidade", minimo_exclusivo=0)
     conn = get_conn()
     try:
-        conn.execute(
+        cur = conn.execute(
             """INSERT INTO despachos
                (data, filial_id, departamento_id, item_id, quantidade,
                 numero_chamado, recebido_por, observacao)
@@ -366,6 +387,7 @@ def inserir_despacho(data_iso, filial_id, departamento_id, item_id, quantidade,
              numero_chamado or None, recebido_por or None, observacao or None),
         )
         conn.commit()
+        return cur.lastrowid
     except sqlite3.Error:
         logger.exception(
             "Erro ao inserir despacho (item_id=%s, filial=%s, qtd=%s)",
@@ -376,12 +398,28 @@ def inserir_despacho(data_iso, filial_id, departamento_id, item_id, quantidade,
         conn.close()
 
 
+def estornar(tabela, registro_id):
+    """Marca um lancamento como estornado. False se nao existe ou ja estava."""
+    if tabela not in ("entradas", "despachos"):
+        raise ValueError(f"Tabela invalida: {tabela!r}")
+    conn = get_conn()
+    try:
+        cur = conn.execute(
+            f"UPDATE {tabela} SET estornado_em = ? WHERE id = ? AND estornado_em IS NULL",
+            (hoje_iso(), registro_id),
+        )
+        conn.commit()
+        return cur.rowcount == 1
+    finally:
+        conn.close()
+
+
 def ultimas_entradas(limite=200):
     """Retorna as ultimas entradas registradas."""
     conn = get_conn()
     try:
         rows = conn.execute(
-            """SELECT e.id, e.data, i.nome, e.quantidade, e.fornecedor, e.valor_unitario, e.observacao
+            """SELECT e.id, e.data, i.nome, e.quantidade, e.fornecedor, e.valor_unitario, e.observacao, e.estornado_em
                FROM entradas e JOIN itens i ON i.id = e.item_id
                ORDER BY e.data DESC, e.id DESC LIMIT ?""",
             (limite,),
@@ -401,7 +439,7 @@ def ultimos_despachos(limite=200):
         rows = conn.execute(
             """SELECT d.id, d.data, f.nome AS filial, dp.nome AS departamento,
                       i.nome AS item, d.quantidade,
-                      d.numero_chamado, d.recebido_por, d.observacao
+                      d.numero_chamado, d.recebido_por, d.observacao, d.estornado_em
                FROM despachos d
                JOIN filiais f ON f.id = d.filial_id
                JOIN departamentos dp ON dp.id = d.departamento_id
@@ -423,8 +461,8 @@ def estoque_atual():
     try:
         rows = conn.execute(
             """SELECT i.id, i.nome, i.tipo, i.estoque_minimo,
-                      COALESCE((SELECT SUM(quantidade) FROM entradas WHERE item_id=i.id), 0) AS ent,
-                      COALESCE((SELECT SUM(quantidade) FROM despachos WHERE item_id=i.id), 0) AS sai
+                      COALESCE((SELECT SUM(quantidade) FROM entradas WHERE item_id=i.id AND estornado_em IS NULL), 0) AS ent,
+                      COALESCE((SELECT SUM(quantidade) FROM despachos WHERE item_id=i.id AND estornado_em IS NULL), 0) AS sai
                FROM itens i ORDER BY i.nome"""
         ).fetchall()
 
@@ -458,7 +496,7 @@ def relatorio_despachos(filtro):
         JOIN filiais f ON f.id = d.filial_id
         JOIN departamentos dp ON dp.id = d.departamento_id
         JOIN itens i ON i.id = d.item_id
-        WHERE 1=1
+        WHERE d.estornado_em IS NULL
     """
     params = []
 
@@ -498,16 +536,16 @@ def dashboard_stats():
         total_filiais = conn.execute("SELECT COUNT(*) FROM filiais").fetchone()[0]
         total_deptos = conn.execute("SELECT COUNT(*) FROM departamentos").fetchone()[0]
         total_itens = conn.execute("SELECT COUNT(*) FROM itens").fetchone()[0]
-        total_entradas = conn.execute("SELECT COALESCE(SUM(quantidade), 0) FROM entradas").fetchone()[0]
-        total_despachos = conn.execute("SELECT COALESCE(SUM(quantidade), 0) FROM despachos").fetchone()[0]
+        total_entradas = conn.execute("SELECT COALESCE(SUM(quantidade), 0) FROM entradas WHERE estornado_em IS NULL").fetchone()[0]
+        total_despachos = conn.execute("SELECT COALESCE(SUM(quantidade), 0) FROM despachos WHERE estornado_em IS NULL").fetchone()[0]
 
         # Itens com estoque abaixo do minimo (calcula saldo em Python para evitar
         # HAVING sobre query sem GROUP BY, que nao e suportado no SQLite em alguns casos)
         alertas = []
         for i in conn.execute(
             """SELECT i.nome, i.estoque_minimo,
-                      COALESCE((SELECT SUM(quantidade) FROM entradas WHERE item_id=i.id), 0) -
-                      COALESCE((SELECT SUM(quantidade) FROM despachos WHERE item_id=i.id), 0) AS saldo
+                      COALESCE((SELECT SUM(quantidade) FROM entradas WHERE item_id=i.id AND estornado_em IS NULL), 0) -
+                      COALESCE((SELECT SUM(quantidade) FROM despachos WHERE item_id=i.id AND estornado_em IS NULL), 0) AS saldo
                FROM itens i
                WHERE i.estoque_minimo > 0"""
         ).fetchall():
@@ -522,6 +560,7 @@ def dashboard_stats():
                JOIN filiais f ON f.id = d.filial_id
                JOIN departamentos dp ON dp.id = d.departamento_id
                JOIN itens i ON i.id = d.item_id
+               WHERE d.estornado_em IS NULL
                ORDER BY d.data DESC, d.id DESC LIMIT 5"""
         ).fetchall()
 
@@ -529,6 +568,7 @@ def dashboard_stats():
         ult_ent = conn.execute(
             """SELECT e.data, i.nome AS nome, e.quantidade, e.fornecedor
                FROM entradas e JOIN itens i ON i.id = e.item_id
+               WHERE e.estornado_em IS NULL
                ORDER BY e.data DESC, e.id DESC LIMIT 5"""
         ).fetchall()
 
@@ -537,8 +577,8 @@ def dashboard_stats():
         saldo_unidades = 0
         for i in conn.execute(
             """SELECT i.tipo,
-                      COALESCE((SELECT SUM(quantidade) FROM entradas WHERE item_id=i.id), 0) -
-                      COALESCE((SELECT SUM(quantidade) FROM despachos WHERE item_id=i.id), 0) AS saldo
+                      COALESCE((SELECT SUM(quantidade) FROM entradas WHERE item_id=i.id AND estornado_em IS NULL), 0) -
+                      COALESCE((SELECT SUM(quantidade) FROM despachos WHERE item_id=i.id AND estornado_em IS NULL), 0) AS saldo
                FROM itens i"""
         ).fetchall():
             if i["tipo"].lower() == "tinta":

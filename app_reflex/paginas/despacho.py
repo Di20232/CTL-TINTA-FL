@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Pagina Enviar — envio para filial, com confirmacao de estoque negativo."""
+"""Pagina Enviar — envio para filial."""
 
 import reflex as rx
 
 from app_reflex.componentes import (
-    bloco, botao, campo, celula, celula_opcional, conteudo_pagina, entrada_texto,
-    layout_pagina, page_header, select_de_lista, tabela, toast,
+    bloco, botao, busca_lista, campo, celula, celula_estorno, celula_opcional,
+    conteudo_pagina, dialogo_estorno, entrada_texto, layout_pagina, mais_detalhes,
+    medidor, page_header, select_de_lista, tabela, toast,
 )
-from app_reflex.componentes.estilos import AVISO, NORMAL, PAPEL, TEXTO
+from app_reflex.componentes.estilos import AVISO, NORMAL, PAPEL, SUAVE, TEXTO
 from app_reflex.estados import DespachoState
+
+GARRAFINHAS = [(65, "544"), (120, "534")]
 
 
 def _linha(item: dict) -> rx.Component:
@@ -18,9 +21,32 @@ def _linha(item: dict) -> rx.Component:
         celula(item["filial"], font_weight="600"),
         celula(item["departamento"]),
         celula(item["item"]),
-        celula(item["qtd_txt"], font_weight="600"),
+        celula(
+            item["qtd_txt"], font_weight="600",
+            color=rx.cond(item["estornado"], SUAVE, TEXTO),
+            text_decoration=rx.cond(item["estornado"], "line-through", "none"),
+        ),
         celula_opcional(item["chamado"]),
         celula_opcional(item["recebido_por"]),
+        celula_estorno(item),
+    )
+
+
+def _garrafinhas() -> rx.Component:
+    page = DespachoState
+    return rx.cond(
+        page.unidade == "ml",
+        rx.flex(
+            *[
+                botao(
+                    f"{ml} ml (código {codigo})", variante="secundario", type="button",
+                    on_click=page.mudar_quantidade(str(ml)),
+                )
+                for ml, codigo in GARRAFINHAS
+            ],
+            gap="0.75rem",
+            wrap="wrap",
+        ),
     )
 
 
@@ -29,33 +55,36 @@ def _formulario() -> rx.Component:
     return rx.form.root(
         # campos travados enquanto aguarda confirmacao: o que se ve e o que sera gravado
         rx.el.fieldset(
-            rx.grid(
-                campo("Data (dd/mm/aaaa)", entrada_texto(
-                    name="data", placeholder="Ex: 01/09/2026", required=True,
-                    value=page.data, on_change=page.mudar_data,
-                )),
-                campo("Filial", select_de_lista(
-                    page.filiais, name="filial_id", placeholder="Escolha a filial", required=True,
-                )),
+            rx.vstack(
+                campo("Filial", busca_lista(page.filiais, "filial", "Digite o nome da filial")),
                 campo("Departamento", select_de_lista(
                     page.deptos, name="departamento_id", placeholder="Escolha o departamento", required=True,
                 )),
-                campo("Item", select_de_lista(
-                    page.itens, name="item_id", placeholder="Escolha o item", required=True,
-                    on_change=page.ao_mudar_item,
+                campo("Item", busca_lista(
+                    page.itens, "item", "Digite o nome do item", on_change=page.ao_mudar_item,
                 )),
+                rx.cond(
+                    page.saldo_txt != "",
+                    medidor(page.saldo_txt, page.minimo_txt, page.nivel_pct, page.minimo_pct, page.saldo_baixo),
+                ),
                 campo(f"Quantidade ({page.unidade})", entrada_texto(
                     name="quantidade", type="number", min=0, step="1", placeholder="0", required=True,
+                    value=page.quantidade, on_change=page.mudar_quantidade,
                 )),
-                campo("Número do chamado", entrada_texto(name="chamado", placeholder="Opcional")),
-                campo("Recebido por", entrada_texto(name="recebedor", placeholder="Opcional")),
-                campo("Observação", rx.text_area(
-                    name="observacao", placeholder="Opcional", width="100%", rows="1",
-                    background=PAPEL, color=TEXTO,
-                )),
-                columns=rx.breakpoints(initial="1", sm="2", lg="4"),
+                _garrafinhas(),
+                mais_detalhes(
+                    campo("Data", entrada_texto(
+                        name="data", type="date", value=page.data_campo, on_change=page.mudar_data,
+                    )),
+                    campo("Número do chamado", entrada_texto(name="chamado")),
+                    campo("Recebido por", entrada_texto(name="recebedor")),
+                    campo("Observação", rx.text_area(
+                        name="observacao", width="100%", rows="2", background=PAPEL, color=TEXTO,
+                    )),
+                ),
                 spacing="4",
                 width="100%",
+                align="stretch",
             ),
             disabled=page.confirmacao_pendente,
             border="none",
@@ -64,16 +93,16 @@ def _formulario() -> rx.Component:
             min_width="0",
             width="100%",
         ),
-        rx.cond(
-            page.saldo_txt != "",
-            rx.text(f"Saldo atual do item: {page.saldo_txt}", font_size=NORMAL, color=TEXTO, padding_top="1rem"),
-        ),
-        rx.cond(
-            page.confirmacao_pendente,
-            rx.text(
-                "O estoque vai ficar negativo. Confirme para enviar assim mesmo.",
-                font_size=NORMAL, font_weight="600", color=AVISO, padding_top="1rem",
+        rx.box(
+            rx.cond(
+                page.previsao != "",
+                rx.text(
+                    page.previsao, font_size=NORMAL, font_weight="600",
+                    color=rx.cond(page.previsao.contains("negativo"), AVISO, TEXTO),
+                    padding_top="1rem",
+                ),
             ),
+            aria_live="polite",
         ),
         rx.flex(
             rx.cond(
@@ -97,13 +126,14 @@ def _formulario() -> rx.Component:
 def despacho() -> rx.Component:
     page = DespachoState
     conteudo = rx.box(
-        toast(),
+        toast("despachos", page.estornar),
+        dialogo_estorno("Estornar envio?", page.estornar),
         conteudo_pagina(
-            page_header("Enviar para filial", "Registre o que sai do estoque"),
-            bloco(_formulario()),
+            page_header("Enviar para filial", "A data de hoje já vem preenchida"),
+            bloco(_formulario(), max_width="38rem"),
             bloco(
                 tabela(
-                    ["Data", "Filial", "Departamento", "Item", "Quantidade", "Chamado", "Recebido por"],
+                    ["Data", "Filial", "Departamento", "Item", "Quantidade", "Chamado", "Recebido por", "Correção"],
                     rx.foreach(page.despachos, _linha),
                     "Nenhum envio registrado ainda. Use o formulário acima.",
                     page.despachos.length() > 0,

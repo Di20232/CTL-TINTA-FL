@@ -5,10 +5,11 @@
 import reflex as rx
 
 from app_reflex.componentes import (
-    bloco, botao, campo, celula, celula_opcional, conteudo_pagina, entrada_texto,
-    layout_pagina, page_header, select_de_lista, tabela, toast,
+    bloco, botao, busca_lista, campo, celula, celula_estorno, celula_opcional,
+    conteudo_pagina, dialogo_estorno, entrada_texto, layout_pagina, mais_detalhes,
+    medidor, page_header, tabela, toast,
 )
-from app_reflex.componentes.estilos import OK, PAPEL, TEXTO
+from app_reflex.componentes.estilos import OK, PAPEL, SUAVE, TEXTO
 from app_reflex.estados import EntradaState
 
 
@@ -16,38 +17,47 @@ def _linha(e: dict) -> rx.Component:
     return rx.table.row(
         celula(e["data"]),
         celula(e["nome"], font_weight="600"),
-        celula(f"+{e['qtd_txt']}", font_weight="700", color=OK),
+        celula(
+            f"+{e['qtd_txt']}", font_weight="700",
+            color=rx.cond(e["estornado"], SUAVE, OK),
+            text_decoration=rx.cond(e["estornado"], "line-through", "none"),
+        ),
         celula_opcional(e["fornecedor"]),
         celula_opcional(e["valor_unitario"]),
+        celula_estorno(e),
     )
 
 
 def _formulario() -> rx.Component:
     page = EntradaState
     return rx.form.root(
-        rx.grid(
-            campo("Item", select_de_lista(
-                page.itens, name="item_id", placeholder="Escolha o item", required=True,
-                on_change=page.ao_mudar_item,
+        rx.vstack(
+            campo("Item", busca_lista(
+                page.itens, "item", "Digite o nome do item", on_change=page.ao_mudar_item,
             )),
+            rx.cond(
+                page.saldo_txt != "",
+                medidor(page.saldo_txt, page.minimo_txt, page.nivel_pct, page.minimo_pct, page.saldo_baixo),
+            ),
             campo(f"Quantidade ({page.unidade})", entrada_texto(
-                name="quantidade", type="number", min=0, step="0.5", placeholder="0", required=True,
+                name="quantidade", type="number", min=0, step="any", placeholder="0", required=True,
             )),
-            campo("Valor unitário (R$)", entrada_texto(
-                name="valor_unitario", type="number", step="0.01", placeholder="0,00",
-            ), dica="Opcional"),
-            campo("Fornecedor", entrada_texto(name="fornecedor", placeholder="Opcional")),
-            campo("Observação", rx.text_area(
-                name="observacao", placeholder="Opcional", width="100%", rows="1",
-                background=PAPEL, color=TEXTO,
-            )),
-            columns=rx.breakpoints(initial="1", sm="2", lg="3"),
+            mais_detalhes(
+                campo("Fornecedor", entrada_texto(name="fornecedor")),
+                campo("Valor unitário (R$)", entrada_texto(
+                    name="valor_unitario", type="number", step="0.01", placeholder="0,00",
+                )),
+                campo("Observação", rx.text_area(
+                    name="observacao", width="100%", rows="2", background=PAPEL, color=TEXTO,
+                )),
+            ),
             spacing="4",
             width="100%",
+            align="stretch",
         ),
         rx.flex(
             botao("Registrar recebimento", "package-plus", type="submit"),
-            botao("Limpar", variante="secundario", type="reset"),
+            botao("Limpar", variante="secundario", type="button", on_click=page.limpar),
             gap="0.75rem",
             wrap="wrap",
             padding_top="1rem",
@@ -61,13 +71,14 @@ def _formulario() -> rx.Component:
 def entrada() -> rx.Component:
     page = EntradaState
     conteudo = rx.box(
-        toast(),
+        toast("entradas", page.estornar),
+        dialogo_estorno("Estornar recebimento?", page.estornar),
         conteudo_pagina(
             page_header("Receber material", "O que chegou entra no estoque com a data de hoje"),
-            bloco(_formulario()),
+            bloco(_formulario(), max_width="38rem"),
             bloco(
                 tabela(
-                    ["Data", "Item", "Quantidade", "Fornecedor", "Valor"],
+                    ["Data", "Item", "Quantidade", "Fornecedor", "Valor", "Correção"],
                     rx.foreach(page.entradas, _linha),
                     "Nenhum recebimento registrado ainda. Use o formulário acima.",
                     page.entradas.length() > 0,
