@@ -56,22 +56,23 @@ class TestEstados(BancoTemporario):
         return estado_simples(
             self.entrada_cls, itens=self.itens, entradas=[], data="", item_id="1",
             quantidade="1", fornecedor="Teste", valor_unitario="", observacao="",
+            form_versao=0,
         )
 
     def estado_despacho(self):
         return estado_simples(
-            self.despacho_cls, ("_item_por_id", "_pos_salvar", "_limpar_form"),
+            self.despacho_cls, ("_item_por_id", "_pos_salvar", "_medir"),
             itens=self.itens, filiais=[{"id": 1, "nome": "Filial teste"}],
             deptos=[{"id": 1, "nome": "TI teste"}], despachos=[],
             saldo_item=0, saldo_txt="", unidade="un", confirmacao_pendente=False,
             dados_pendentes={}, data="16/09/2026", filial_id="1",
             departamento_id="1", item_id="1", quantidade="2", chamado="",
-            recebedor="", observacao="",
+            recebedor="", observacao="", form_versao=0,
         )
 
     def estado_relatorio(self):
         return estado_simples(
-            self.relatorios_cls, ("_aplicar",), itens=self.itens, rows=[],
+            self.relatorios_cls, ("_aplicar", "_filtro", "_consultar"), itens=self.itens, rows=[],
             total_qtd=0, total_ml="0", total_unidades=0, agregados=[],
             filtro_de="", filtro_ate="", filtro_filial="",
             filtro_departamento="", filtro_item="", csv_pronto="",
@@ -145,6 +146,99 @@ class TestEstados(BancoTemporario):
         self.assertEqual(self.total("despachos"), 0)
         self.assertFalse(estado.confirmacao_pendente)
         self.assertEqual(estado.dados_pendentes, {})
+
+    def test_formulario_so_e_recriado_quando_grava(self):
+        estado = self.estado_despacho()
+        funcao_original(self.despacho_cls, "salvar")(estado, self.formulario_despacho())
+        funcao_original(self.despacho_cls, "cancelar")(estado)
+        self.assertEqual(estado.form_versao, 0)
+        funcao_original(self.despacho_cls, "salvar")(estado, self.formulario_despacho())
+        funcao_original(self.despacho_cls, "confirmar")(estado)
+        self.assertEqual(estado.form_versao, 1)
+
+    def estado_cadastros(self):
+        estado = estado_simples(
+            self.cadastros_cls, ("_fechar_confirmacao", "_nome_do_registro", "_mudar_ativo"),
+            filiais=[], deptos=[], itens=self.itens, confirm_open=False,
+            confirm_tabela="", confirm_id=0, confirm_nome="", confirm_total=0,
+            _pending_payload={}, editar_tabela="", editar_id=0, editar_erro="",
+        )
+        estado._recarregar = lambda: None
+        return estado
+
+    def test_excluir_sem_vinculos_pede_confirmacao(self):
+        estado = self.estado_cadastros()
+        funcao_original(self.cadastros_cls, "excluir")(estado, "itens", 1)
+        self.assertTrue(estado.confirm_open)
+        self.assertEqual(self.total("itens"), len(self.itens))
+        funcao_original(self.cadastros_cls, "confirmar_exclusao")(estado)
+        self.assertEqual(self.total("itens"), len(self.itens) - 1)
+
+    def test_item_com_historico_e_desativado_sem_apagar_lancamentos(self):
+        self.entrada(5)
+        self.despacho(2)
+        estado = self.estado_cadastros()
+        funcao_original(self.cadastros_cls, "excluir")(estado, "itens", 1)
+        self.assertEqual(estado.confirm_total, 2)
+        funcao_original(self.cadastros_cls, "confirmar_exclusao")(estado)
+        self.assertEqual(self.total("itens"), len(self.itens))
+        self.assertEqual((self.total("entradas"), self.total("despachos")), (1, 1))
+        self.assertNotIn(1, [i["id"] for i in db.listar_itens(so_ativos=True)])
+        self.assertEqual(len(db.relatorio_despachos({})), 1)
+        funcao_original(self.cadastros_cls, "reativar")(estado, "itens", 1)
+        self.assertIn(1, [i["id"] for i in db.listar_itens(so_ativos=True)])
+
+    def test_editar_item_troca_nome_e_minimo(self):
+        estado = self.estado_cadastros()
+        estado.editar_tabela, estado.editar_id = "itens", 1
+        salvar = funcao_original(self.cadastros_cls, "salvar_edicao")
+        salvar(estado, {"nome": "Tinta teste", "estoque_minimo": "3"})
+        self.assertIn("Já existe", estado.editar_erro)  # nome de outro item
+        salvar(estado, {"nome": "Toner novo", "estoque_minimo": "-1"})
+        self.assertIn("negativo", estado.editar_erro)
+        salvar(estado, {"nome": "Toner novo", "estoque_minimo": "3"})
+        item = next(i for i in db.listar_itens() if i["id"] == 1)
+        self.assertEqual((item["nome"], item["estoque_minimo"]), ("Toner novo", 3))
+        self.assertEqual(estado.editar_id, 0)
+
+    def test_envio_aceita_nomes_e_data_do_seletor(self):
+        estado = self.estado_despacho()
+        filial, item = estado.filiais[0]["nome"], "Toner teste"
+        self.entrada(5)
+        funcao_original(self.despacho_cls, "salvar")(estado, {
+            "data": "2026-09-16", "filial": filial.upper(), "departamento_id": "1",
+            "item": item, "quantidade": "2",
+        })
+        self.assertEqual(self.total("despachos"), 1)
+        self.assertEqual(estado.desfazer_tabela, "despachos")
+        funcao_original(self.despacho_cls, "estornar")(
+            self.estado_com_estorno(estado), estado.desfazer_id
+        )
+        self.assertEqual(db.saldo_atual(1), 5)
+        self.assertEqual(self.total("despachos"), 1)  # continua no historico
+
+    def estado_com_estorno(self, estado):
+        estado.estorno_id = 0
+        return estado
+
+    def test_envio_com_filial_fora_da_lista_nao_grava(self):
+        estado = self.estado_despacho()
+        funcao_original(self.despacho_cls, "salvar")(estado, {
+            "data": "16/09/2026", "filial": "1", "departamento_id": "1",
+            "item": estado.itens[0]["nome"], "quantidade": "1",
+        })
+        self.assertEqual(estado.tipo_msg, "error")
+        self.assertEqual(self.total("despachos"), 0)
+
+    def test_mes_passado_vai_do_dia_1_ao_ultimo_dia(self):
+        import datetime
+        estado = self.estado_relatorio()
+        funcao_original(self.relatorios_cls, "periodo")(estado, "passado")
+        de = datetime.datetime.strptime(estado.filtro_de, "%d/%m/%Y").date()
+        ate = datetime.datetime.strptime(estado.filtro_ate, "%d/%m/%Y").date()
+        self.assertEqual(de.day, 1)
+        self.assertEqual((ate + datetime.timedelta(days=1)), datetime.date.today().replace(day=1))
+        self.assertEqual(de.month, ate.month)
 
     def test_relatorio_nao_soma_mililitros_com_unidades(self):
         self.entrada(5)

@@ -183,7 +183,7 @@ class TestFalhasBanco(BancoTemporario):
                 self.assert_rejeita_sem_gravar(
                     lambda: db.inserir_entrada(data, 1, 1, "", None, ""), "entradas"
                 )
-        self.assertIsNone(db.inserir_entrada("2026-09-01", 1, 1, "", None, ""))
+        self.assertIsInstance(db.inserir_entrada("2026-09-01", 1, 1, "", None, ""), int)  # id gravado
 
     def test_entrada_rejeita_data_impossivel(self):
         self.assert_rejeita_sem_gravar(
@@ -226,6 +226,36 @@ class TestValidacoes(unittest.TestCase):
         self.assertIsNone(db.to_iso("29/02/2025"))
         self.assertIsNone(db.to_iso("31/02/2026"))
         self.assertEqual(db.to_display("2026-09-16"), "16/09/2026")
+
+
+class TestEstorno(BancoTemporario):
+    def test_estornado_nao_conta_em_nenhuma_soma(self):
+        entrada = db.inserir_entrada("2026-09-16", 1, 5, "", None, "")
+        envio = db.inserir_despacho("2026-09-16", 1, 1, 1, 2, "", "", "")
+        self.assertTrue(db.estornar("despachos", envio))
+        self.assertFalse(db.estornar("despachos", envio))
+        self.assertEqual(db.saldo_atual(1), 5)
+        self.assertEqual(db.saldo_itens()[1], 5)
+        self.assertEqual(db.relatorio_despachos({}), [])
+        self.assertEqual(db.dashboard_stats()["ult_despachos"], [])
+        self.assertTrue(db.estornar("entradas", entrada))
+        self.assertEqual(db.saldo_atual(1), 0)
+        self.assertEqual({r["saldo"] for r in db.estoque_atual()}, {0})
+
+    def test_so_lancamentos_podem_ser_estornados(self):
+        with self.assertRaises(ValueError):
+            db.estornar("itens", 1)
+
+    def test_banco_antigo_ganha_a_coluna_e_uma_copia(self):
+        db.inserir_entrada("2026-09-16", 1, 5, "", None, "")
+        with closing(db.get_conn()) as conn:
+            for tabela in ("entradas", "despachos"):
+                conn.execute(f"ALTER TABLE {tabela} DROP COLUMN estornado_em")
+            conn.commit()
+        db.init_db()
+        self.assertEqual(db.saldo_atual(1), 5)
+        pasta = Path(db.DB_PATH)
+        self.assertEqual(len(list(pasta.parent.glob(pasta.name + ".bak-antes-migracao-*"))), 1)
 
 
 class TestCSV(BancoTemporario):

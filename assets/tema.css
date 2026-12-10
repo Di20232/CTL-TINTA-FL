@@ -1,0 +1,17 @@
+/* Regras que valem para todas as telas. Cores em app_reflex/componentes/estilos.py. */
+.radix-themes {
+  --default-font-family: "Segoe UI", system-ui, sans-serif;
+  --heading-font-family: "Segoe UI", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+:focus-visible { outline: 3px solid #f2a900 !important; outline-offset: 2px; }
+
+/* alvo de toque de 44px; 16px nos campos evita o zoom automatico no iPhone */
+.rt-BaseButton, .rt-TextFieldRoot, .rt-SelectTrigger { min-height: 44px; }
+.rt-BaseButton { min-width: 44px; cursor: pointer; }
+.rt-TextFieldInput, .rt-TextAreaInput, .rt-SelectTrigger { font-size: 16px; }
+.rt-SelectItem { min-height: 40px; font-size: 16px; }
+.rt-Badge { font-size: 14px; }
+
+.rt-TextFieldInput::placeholder, .rt-TextAreaInput::placeholder,
+.rt-SelectTrigger[data-placeholder] { color: #5f6b7a !important; }

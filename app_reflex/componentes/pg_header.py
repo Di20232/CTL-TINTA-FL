@@ -1,21 +1,15 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Componente cabecalho padrao das paginas."""
+"""Cabecalho padrao das paginas, com h1."""
 
 import reflex as rx
 
+from app_reflex.componentes.estilos import NORMAL, SUAVE, TEXTO
 
-def page_header(titulo: str, subtitulo: str, icone: str) -> rx.Component:
-    """Cabecalho padrao das paginas."""
-    return rx.hstack(
-        rx.vstack(
-            rx.text(titulo, font_size="1.5rem", font_weight="700", color="#1e293b"),
-            rx.text(subtitulo, font_size="0.875rem", color="#64748b", margin_top="0.25rem"),
-            spacing="0",
-            align="start",
-        ),
-        rx.icon(tag=icone, width="1.5rem", height="1.5rem", color="#94a3b8"),
-        justify="between",
+
+def page_header(titulo: str, subtitulo: str) -> rx.Component:
+    return rx.box(
+        rx.heading(titulo, as_="h1", font_size=["1.5rem", "1.75rem"], color=TEXTO),
+        rx.text(subtitulo, font_size=NORMAL, color=SUAVE, margin_top="0.25rem"),
         width="100%",
-        margin_bottom="2rem",
     )

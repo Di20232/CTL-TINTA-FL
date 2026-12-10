@@ -2,8 +2,10 @@
 # -*- coding: utf-8 -*-
 """Estado da pagina de Relatorios (filtros + export CSV)."""
 
-import reflex as rx
+import datetime
 import logging
+
+import reflex as rx
 import db
 from app_reflex.estados._helpers import _rows_to_dicts
 from app_reflex.estados.estado_base import EstadoBase
@@ -30,9 +32,9 @@ class RelatoriosState(EstadoBase):
     # Filtros (datas em BR p/ exibicao no input)
     filtro_de: str = ""
     filtro_ate: str = ""
-    filtro_filial: str = ""
-    filtro_departamento: str = ""
-    filtro_item: str = ""
+    filtro_filial: str = "(Todas)"
+    filtro_departamento: str = "(Todos)"
+    filtro_item: str = "(Todos)"
     csv_pronto: str = ""
 
     @staticmethod
@@ -55,6 +57,64 @@ class RelatoriosState(EstadoBase):
         self.filtro_ate = self._mascara_data(valor)
 
     @rx.event
+    def set_filtro_filial(self, valor: str):
+        self.filtro_filial = valor
+
+    @rx.event
+    def set_filtro_departamento(self, valor: str):
+        self.filtro_departamento = valor
+
+    @rx.event
+    def set_filtro_item(self, valor: str):
+        self.filtro_item = valor
+
+    @rx.event
+    def periodo(self, qual: str):
+        """Atalhos: este mes ou mes passado, mantendo os outros filtros."""
+        hoje = datetime.date.today()
+        inicio, fim = hoje.replace(day=1), hoje
+        if qual == "passado":
+            fim = inicio - datetime.timedelta(days=1)
+            inicio = fim.replace(day=1)
+        self.filtro_de = inicio.strftime("%d/%m/%Y")
+        self.filtro_ate = fim.strftime("%d/%m/%Y")
+        self._consultar()
+
+    def _filtro(self):
+        """Filtro do banco a partir da tela. Devolve (filtro, erro)."""
+        filtro = {}
+        for chave, valor, nome in (("de", self.filtro_de, "De"), ("ate", self.filtro_ate, "Até")):
+            if valor:
+                iso = db.to_iso(valor)
+                if not iso:
+                    return None, f"Data '{nome}' inválida."
+                filtro[chave] = iso
+        for chave, valor in (
+            ("filial", self.filtro_filial), ("departamento", self.filtro_departamento), ("item", self.filtro_item),
+        ):
+            if valor and valor not in ("(Todas)", "(Todos)"):
+                filtro[chave] = valor
+        return filtro, None
+
+    def _consultar(self):
+        filtro, erro = self._filtro()
+        if erro:
+            self.notificar(erro, "error")
+            return
+        try:
+            self._aplicar(filtro)
+        except Exception:
+            logger.exception("Erro ao filtrar relatorio")
+            # Nao deixa na tela o resultado de uma consulta anterior como se
+            # fosse o do filtro atual.
+            self.rows = []
+            self.agregados = []
+            self.total_qtd = 0
+            self.total_ml = "0"
+            self.total_unidades = 0
+            self.notificar("Erro ao consultar o relatório. Tente novamente.", "error")
+
+    @rx.event
     def carregar(self):
         try:
             self.filiais = _rows_to_dicts(db.listar("filiais"))
@@ -63,7 +123,7 @@ class RelatoriosState(EstadoBase):
             self._aplicar({})
         except Exception:
             logger.exception("Erro ao carregar filtros em relatorios")
-            self.notificar("Erro ao carregar filtros de relatorio.", "error")
+            self.notificar("Erro ao carregar filtros do relatório.", "error")
 
     @rx.event
     def filtrar(self, form_data: dict):
@@ -76,42 +136,10 @@ class RelatoriosState(EstadoBase):
         # Guarda valores p/ reexibir no form
         self.filtro_de = de_br
         self.filtro_ate = ate_br
-        self.filtro_filial = filial
-        self.filtro_departamento = depto
-        self.filtro_item = item
-
-        filtro = {}
-        if de_br:
-            de_iso = db.to_iso(de_br)
-            if not de_iso:
-                self.notificar("Data 'De' invalida.", "error")
-                return
-            filtro["de"] = de_iso
-        if ate_br:
-            ate_iso = db.to_iso(ate_br)
-            if not ate_iso:
-                self.notificar("Data 'Ate' invalida.", "error")
-                return
-            filtro["ate"] = ate_iso
-        if filial and filial != "(Todas)":
-            filtro["filial"] = filial
-        if depto and depto != "(Todos)":
-            filtro["departamento"] = depto
-        if item and item != "(Todos)":
-            filtro["item"] = item
-
-        try:
-            self._aplicar(filtro)
-        except Exception:
-            logger.exception("Erro ao filtrar relatorio")
-            # Nao deixa na tela o resultado de uma consulta anterior como se
-            # fosse o do filtro atual.
-            self.rows = []
-            self.agregados = []
-            self.total_qtd = 0
-            self.total_ml = "0"
-            self.total_unidades = 0
-            self.notificar("Erro ao consultar o relatorio. Tente novamente.", "error")
+        self.filtro_filial = filial or "(Todas)"
+        self.filtro_departamento = depto or "(Todos)"
+        self.filtro_item = item or "(Todos)"
+        self._consultar()
 
     def _aplicar(self, filtro: dict):
         """Consulta e agrega os resultados do relatorio."""
@@ -120,6 +148,7 @@ class RelatoriosState(EstadoBase):
         mapa = tipo_por_nome(self.itens)
         for r in self.rows:
             r["tipo"] = mapa.get(str(r["item"]).lower(), "Toner")
+            r["data"] = db.to_display(r["data"])
             # Historico de despacho em ml para Tinta / un para demais
             r["qtd_txt"] = formatar_despacho(r["quantidade"], r["tipo"])
             r["unidade"] = unidade_despacho_do_tipo(r["tipo"])
@@ -165,31 +194,16 @@ class RelatoriosState(EstadoBase):
         """Gera o CSV filtrado e retorna evento de download."""
         try:
             from app_reflex.util_csv import gerar_csv_relatorio
-            filtro = {}
-            if self.filtro_de:
-                iso = db.to_iso(self.filtro_de)
-                if not iso:
-                    self.notificar("Data 'De' invalida. Corrija antes de exportar.", "error")
-                    return
-                filtro["de"] = iso
-            if self.filtro_ate:
-                iso = db.to_iso(self.filtro_ate)
-                if not iso:
-                    self.notificar("Data 'Ate' invalida. Corrija antes de exportar.", "error")
-                    return
-                filtro["ate"] = iso
-            if self.filtro_filial and self.filtro_filial != "(Todas)":
-                filtro["filial"] = self.filtro_filial
-            if self.filtro_departamento and self.filtro_departamento != "(Todos)":
-                filtro["departamento"] = self.filtro_departamento
-            if self.filtro_item and self.filtro_item != "(Todos)":
-                filtro["item"] = self.filtro_item
+            filtro, erro = self._filtro()
+            if erro:
+                self.notificar(f"{erro} Corrija antes de exportar.", "error")
+                return
 
             try:
                 conteudo = gerar_csv_relatorio(filtro)
             except Exception:
                 logger.exception("Erro ao gerar CSV de relatorio")
-                self.notificar("Erro ao exportar relatorio para CSV.", "error")
+                self.notificar("Erro ao exportar o relatório para CSV.", "error")
                 return
             self.csv_pronto = conteudo
             return rx.download(

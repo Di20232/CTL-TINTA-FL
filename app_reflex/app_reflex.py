@@ -21,11 +21,11 @@ def index() -> rx.Component:
 db.init_db()
 
 
-app = rx.App()
+app = rx.App(stylesheets=["/tema.css"])
 
-app.add_page(index, route="/", title="Dashboard - Controle de Tinta")
-app.add_page(entrada.entrada, route="/entrada", title="Entrada de Estoque")
-app.add_page(despacho.despacho, route="/despacho", title="Despachar")
-app.add_page(estoque.estoque, route="/estoque", title="Estoque Atual")
-app.add_page(relatorios.relatorios, route="/relatorios", title="Relatorios")
+app.add_page(index, route="/", title="Início - Controle de Tinta")
+app.add_page(entrada.entrada, route="/entrada", title="Receber material")
+app.add_page(despacho.despacho, route="/despacho", title="Enviar para filial")
+app.add_page(estoque.estoque, route="/estoque", title="Estoque")
+app.add_page(relatorios.relatorios, route="/relatorios", title="Relatórios")
 app.add_page(cadastros.cadastros, route="/cadastros", title="Cadastros")

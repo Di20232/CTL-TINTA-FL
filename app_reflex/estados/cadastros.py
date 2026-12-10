@@ -3,6 +3,7 @@
 """Estado da pagina de Cadastros (CRUD de filiais, departamentos, itens)."""
 
 import logging
+import math
 
 import reflex as rx
 
@@ -30,18 +31,22 @@ class CadastrosState(EstadoBase):
     # Form simples (filial/depto)
     registros: list[dict] = []
 
-    # Dialogo de exclusao com cascata
-    # confirm_*: popula o dialogo (titulo, texto, dados)
-    # _pending_payload: dict imutavel guardado ANTES de o dialogo fechar;
-    #   o handler de exclusao le de la em vez de ler confirm_*,
-    #   evitando race-condition com on_open_change.
+    # Dialogo de exclusao: sem lancamentos exclui, com lancamentos desativa.
+    # _pending_payload: copia guardada ANTES de o dialogo fechar, porque
+    # on_open_change (cancelar_exclusao) pode limpar confirm_* no meio.
     confirm_open: bool = False
     confirm_tabela: str = ""
     confirm_id: int = 0
     confirm_nome: str = ""
-    confirm_total: int = 0  # quantidade de lançamentos vinculados a remover
-    confirm_rotulo: str = ""  # "despacho(s)" / "entrada(s)"
-    _pending_payload: dict = {}  # snapshot salvo antes de fechar o dialogo
+    confirm_total: int = 0  # quantidade de lancamentos vinculados
+    _pending_payload: dict = {}
+
+    # Dialogo de edicao
+    editar_tabela: str = ""
+    editar_id: int = 0
+    editar_nome: str = ""
+    editar_minimo: str = ""
+    editar_erro: str = ""
 
     @rx.event
     def carregar(self):
@@ -56,6 +61,7 @@ class CadastrosState(EstadoBase):
                 unid = unidade_do_tipo(i["tipo"])
                 i["min_txt"] = f"{numero_br(i['estoque_minimo'])} {unid}"
                 i["unidade"] = unid
+                i["minimo_txt"] = numero_br(i["estoque_minimo"])
         except Exception:
             logger.exception("Falha ao recarregar listas de cadastros")
             self.notificar("Erro ao carregar os cadastros.", "error")
@@ -79,7 +85,7 @@ class CadastrosState(EstadoBase):
             self.notificar(f"Filial '{nome}' adicionada com sucesso!", "success")
         else:
             logger.info("Filial '%s' nao inserida (nome duplicado)", nome)
-            self.notificar(f"Ja existe uma filial com o nome '{nome}'.", "error")
+            self.notificar(f"Já existe uma filial com o nome '{nome}'.", "error")
         self._recarregar()
 
     # ---------------- Departamentos ----------------
@@ -101,7 +107,7 @@ class CadastrosState(EstadoBase):
             self.notificar(f"Departamento '{nome}' adicionado com sucesso!", "success")
         else:
             logger.info("Departamento '%s' nao inserido (nome duplicado)", nome)
-            self.notificar(f"Ja existe um departamento com o nome '{nome}'.", "error")
+            self.notificar(f"Já existe um departamento com o nome '{nome}'.", "error")
         self._recarregar()
 
     # ---------------- Itens ----------------
@@ -124,10 +130,10 @@ class CadastrosState(EstadoBase):
                 logger.warning(
                     "adicionar_item: estoque minimo invalido '%s'", minimo_str
                 )
-                self.notificar("Estoque minimo deve ser um numero.", "error")
+                self.notificar("Estoque mínimo deve ser um número.", "error")
                 return
             if minimo < 0:
-                self.notificar("Estoque minimo nao pode ser negativo.", "error")
+                self.notificar("Estoque mínimo não pode ser negativo.", "error")
                 return
 
         if not nome:
@@ -144,180 +150,145 @@ class CadastrosState(EstadoBase):
             self.notificar(f"Item '{nome}' adicionado com sucesso!", "success")
         else:
             logger.info("Item '%s' nao inserido (nome duplicado)", nome)
-            self.notificar(f"Ja existe um item com o nome '{nome}'.", "error")
+            self.notificar(f"Já existe um item com o nome '{nome}'.", "error")
         self._recarregar()
 
-    # ---------------- Exclusao generica com cascata ----------------
+    # ---------------- Edicao ----------------
+    @rx.event
+    def abrir_edicao(self, tabela: str, registro_id: int, nome: str, minimo: str = ""):
+        self.editar_tabela = tabela
+        self.editar_id = int(registro_id)
+        self.editar_nome = nome
+        self.editar_minimo = str(minimo)
+        self.editar_erro = ""
+
+    @rx.event
+    def fechar_edicao(self, aberto=None):
+        self.editar_id = 0
+
+    @rx.event
+    def salvar_edicao(self, form_data: dict):
+        self.editar_erro = ""
+        nome = (form_data.get("nome") or "").strip()
+        if not nome:
+            self.editar_erro = "Digite um nome."
+            return
+        minimo = None
+        if self.editar_tabela == "itens":
+            texto = str(form_data.get("estoque_minimo") or "").strip().replace(",", ".")
+            try:
+                minimo = float(texto)
+            except ValueError:
+                self.editar_erro = "Estoque mínimo deve ser um número."
+                return
+            if not math.isfinite(minimo) or minimo < 0:
+                self.editar_erro = "Estoque mínimo não pode ser negativo."
+                return
+            minimo = int(minimo) if minimo == int(minimo) else minimo
+        try:
+            ok = db.atualizar(self.editar_tabela, self.editar_id, nome, minimo)
+        except Exception:
+            logger.exception("Erro ao editar %s id=%s", self.editar_tabela, self.editar_id)
+            self.editar_erro = "Erro ao salvar a alteração."
+            return
+        if not ok:
+            self.editar_erro = f"Já existe um cadastro com o nome '{nome}'."
+            return
+        self.editar_id = 0
+        self.notificar(f"'{nome}' atualizado.", "success")
+        self._recarregar()
+
+    # ---------------- Exclusao e desativacao ----------------
     def _nome_do_registro(self, tabela: str, registro_id: int) -> str:
         """Nome exibivel do registro, para o dialogo de confirmacao."""
-        if tabela == "filiais":
-            for r in self.filiais:
-                if r["id"] == registro_id:
-                    return r["nome"]
-        elif tabela == "departamentos":
-            for r in self.deptos:
-                if r["id"] == registro_id:
-                    return r["nome"]
-        elif tabela == "itens":
-            for r in self.itens:
-                if r["id"] == registro_id:
-                    return r["nome"]
-        return "(registro)"
+        lista = {"filiais": self.filiais, "departamentos": self.deptos, "itens": self.itens}.get(tabela, [])
+        return next((r["nome"] for r in lista if r["id"] == registro_id), "(registro)")
 
     @rx.event
     def excluir(self, tabela: str, registro_id: int):
-        """Clique na lixeira: tenta excluir. Se houver lançamentos vinculados,
-        abre confirmacao para exclusao em cascata (remove os lançamentos)."""
+        """Clique na lixeira: conta os lancamentos e abre a confirmacao."""
         try:
             registro_id = int(registro_id)
         except (TypeError, ValueError):
             logger.warning("excluir: registro_id invalido %r", registro_id)
-            self.notificar("Registro invalido.", "error")
+            self.notificar("Registro inválido.", "error")
             return
-
         tabela = str(tabela or "")
-        if tabela not in ("filiais", "departamentos", "itens"):
-            self.notificar("Tipo de registro invalido.", "error")
+        colunas = {"filiais": ("filial_id",), "departamentos": ("departamento_id",), "itens": ("item_id",)}
+        if tabela not in colunas:
+            self.notificar("Tipo de registro inválido.", "error")
             return
-
-        # Quantos lançamentos dependem deste registro?
-        dep_tabelas = {
-            "filiais": ("despachos", "filial_id", "despacho(s)"),
-            "departamentos": ("despachos", "departamento_id", "despacho(s)"),
-            "itens": ("entradas", "item_id", "entrada(s)"),
-        }
-        dep_tabela, dep_col, dep_rotulo = dep_tabelas[tabela]
+        coluna = colunas[tabela][0]
         conn = db.get_conn()
         try:
-            total_dep = conn.execute(
-                f"SELECT COUNT(*) FROM {dep_tabela} WHERE {dep_col} = ?",
-                (registro_id,),
-            ).fetchone()[0]
+            total = conn.execute(f"SELECT COUNT(*) FROM despachos WHERE {coluna} = ?", (registro_id,)).fetchone()[0]
             if tabela == "itens":
-                total_dep += conn.execute(
-                    "SELECT COUNT(*) FROM despachos WHERE item_id = ?",
-                    (registro_id,),
-                ).fetchone()[0]
+                total += conn.execute("SELECT COUNT(*) FROM entradas WHERE item_id = ?", (registro_id,)).fetchone()[0]
         except Exception:
-            logger.exception(
-                "Erro ao consultar dependencias de %s id=%d", tabela, registro_id
-            )
-            self.notificar("Erro ao verificar dependencias do registro.", "error")
+            logger.exception("Erro ao consultar dependencias de %s id=%d", tabela, registro_id)
+            self.notificar("Erro ao verificar os lançamentos do registro.", "error")
             return
         finally:
             conn.close()
-
-        nome = self._nome_do_registro(tabela, registro_id)
-
-        if total_dep > 0:
-            # Registro em uso: pede confirmacao para cascata
-            logger.info(
-                "Exclusao de %s '%s' (id=%d) pendente: %d dependencias — "
-                "aguardando confirmacao do usuario",
-                tabela, nome, registro_id, total_dep,
-            )
-            self.confirm_open = True
-            self.confirm_tabela = tabela
-            self.confirm_id = registro_id
-            self.confirm_nome = nome
-            self.confirm_total = total_dep
-            self.confirm_rotulo = dep_rotulo
-            return
-
-        # Sem dependencias: exclui direto
-        try:
-            excluido = db.excluir(tabela, registro_id)
-        except Exception:
-            logger.exception(
-                "Erro inesperado ao excluir %s id=%d", tabela, registro_id
-            )
-            self.notificar("Erro ao excluir o registro.", "error")
-            return
-        if excluido:
-            logger.info("%s '%s' (id=%d) excluido(a)", tabela, nome, registro_id)
-            self.notificar(f"'{nome}' excluido(a) com sucesso!", "success")
-        else:
-            logger.info(
-                "%s id=%d nao encontrado para exclusao", tabela, registro_id
-            )
-            self.notificar("Nao foi possivel excluir o registro.", "error")
-        self._recarregar()
+        self.confirm_open = True
+        self.confirm_tabela = tabela
+        self.confirm_id = registro_id
+        self.confirm_nome = self._nome_do_registro(tabela, registro_id)
+        self.confirm_total = total
 
     @rx.event
-    def confirmar_exclusao_cascata(self):
-        """Exclui o registro e todos os lançamentos vinculados (confirmado).
-
-        Salva o payload em _pending_payload ANTES de fechar o dialogo,
-        para que on_open_change (que chama cancelar_exclusao) nao zere
-        os dados antes de este handler executar.
-        """
-        # Snapshot antes de fechar — on_open_change pode rodar entre agora e o commit
+    def confirmar_exclusao(self):
+        """Sem lancamentos: exclui. Com lancamentos: desativa, nunca apaga historico."""
         self._pending_payload = {
             "tabela": self.confirm_tabela,
             "id": int(self.confirm_id or 0),
             "nome": self.confirm_nome,
+            "total": self.confirm_total,
         }
         self._fechar_confirmacao()
-
-        tabela = self._pending_payload["tabela"]
-        rid = self._pending_payload["id"]
-        nome = self._pending_payload["nome"]
-
+        pend, self._pending_payload = self._pending_payload, {}
+        tabela, rid, nome = pend["tabela"], pend["id"], pend["nome"]
         if tabela not in ("filiais", "departamentos", "itens") or not rid:
-            logger.warning(
-                "confirmar_exclusao_cascata: payload invalido tabela=%r rid=%d",
-                tabela, rid,
-            )
-            self.notificar("Registro invalido para exclusao.", "error")
-            self._pending_payload = {}
+            self.notificar("Registro inválido para exclusão.", "error")
             return
-
-        conn = db.get_conn()
+        if pend["total"]:
+            self._mudar_ativo(tabela, rid, nome, False)
+            return
         try:
-            # Remove primeiro os lançamentos que dependem deste registro,
-            # depois o proprio registro (respeitando as FKs).
-            if tabela == "filiais":
-                conn.execute("DELETE FROM despachos WHERE filial_id = ?", (rid,))
-            elif tabela == "departamentos":
-                conn.execute("DELETE FROM despachos WHERE departamento_id = ?", (rid,))
-            elif tabela == "itens":
-                conn.execute("DELETE FROM entradas WHERE item_id = ?", (rid,))
-                conn.execute("DELETE FROM despachos WHERE item_id = ?", (rid,))
-            conn.execute(f"DELETE FROM {tabela} WHERE id = ?", (rid,))
-            conn.commit()
+            # db.excluir recusa se surgiu lancamento depois da pergunta
+            excluido = db.excluir(tabela, rid)
         except Exception:
-            conn.rollback()
-            logger.exception(
-                "Erro ao excluir %s '%s' (id=%d) em cascata", tabela, nome, rid
-            )
-            self.notificar(
-                "Erro ao excluir o registro e seus lancamentos.", "error"
-            )
-            return
-        finally:
-            conn.close()
+            logger.exception("Erro inesperado ao excluir %s id=%d", tabela, rid)
+            excluido = False
+        if excluido:
+            logger.info("%s '%s' (id=%d) excluido(a)", tabela, nome, rid)
+            self.notificar(f"'{nome}' excluído(a).", "success")
+        else:
+            self.notificar("Não foi possível excluir: o registro ganhou lançamentos. Desative-o.", "error")
+        self._recarregar()
 
-        logger.info(
-            "%s '%s' (id=%d) e dependencias excluidos em cascata",
-            tabela, nome, rid,
-        )
+    @rx.event
+    def reativar(self, tabela: str, registro_id: int):
+        self._mudar_ativo(tabela, int(registro_id), self._nome_do_registro(tabela, int(registro_id)), True)
+
+    def _mudar_ativo(self, tabela, rid, nome, ativo):
+        try:
+            db.definir_ativo(tabela, rid, ativo)
+        except Exception:
+            logger.exception("Erro ao mudar ativo de %s id=%d", tabela, rid)
+            self.notificar("Erro ao salvar a alteração.", "error")
+            return
+        logger.info("%s '%s' (id=%d) ativo=%s", tabela, nome, rid, ativo)
         self.notificar(
-            f"'{nome}' e seus lançamentos foram excluidos com sucesso!", "success"
+            f"'{nome}' reativado(a)." if ativo
+            else f"'{nome}' desativado(a). O histórico foi mantido.",
+            "success",
         )
-        self._pending_payload = {}
         self._recarregar()
 
     @rx.event
     def cancelar_exclusao(self, aberto=None):
-        """Fecha o dialogo sem excluir nada.
-
-        Aceita o argumento opcional 'aberto' (bool) enviado por
-        on_open_change quando o usuario fecha por Escape/fora/roda.
-        Tambem serve para o botao Cancelar (sem argumento).
-
-        NAO limpa _pending_payload — apenas confirmar_exclusao_cascata
-        o faz apos sucesso, evitando race-condition com on_open_change.
-        """
+        """Fecha o dialogo sem excluir (botao Cancelar, Escape ou clique fora)."""
         self._fechar_confirmacao()
 
     def _fechar_confirmacao(self):
@@ -326,4 +297,3 @@ class CadastrosState(EstadoBase):
         self.confirm_id = 0
         self.confirm_nome = ""
         self.confirm_total = 0
-        self.confirm_rotulo = ""

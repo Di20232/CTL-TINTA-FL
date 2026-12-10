@@ -119,7 +119,7 @@ def validar_quantidade(texto, tipo):
     if valor is None or valor <= 0:
         return None, "Quantidade deve ser maior que zero."
     if unidade_do_tipo(tipo) != LITROS and int(valor) != valor:
-        return None, "Quantidade de toner/cartucho deve ser um numero inteiro."
+        return None, "Quantidade de toner/cartucho deve ser um número inteiro."
     return valor, None
 
 
@@ -222,7 +222,7 @@ def validar_quantidade_despacho(texto, tipo):
     if valor is None or valor <= 0:
         return None, "Quantidade deve ser maior que zero."
     if int(valor) != valor:
-        return None, f"Quantidade de tinta em {unid} deve ser um numero inteiro."
+        return None, f"Quantidade de tinta em {unid} deve ser um número inteiro."
     return int(valor), None
 
 
