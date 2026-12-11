@@ -112,9 +112,9 @@ class DespachoState(EstadoBase):
 
     @rx.event
     @exige_login
-    def ao_mudar_item(self, nome: str):
-        """Atualiza medidor e unidade quando o nome digitado bate com um item."""
-        item = achar_por_nome(self.itens, nome)
+    def ao_mudar_item(self, valor: str):
+        """Atualiza medidor e unidade quando o item e escolhido (id ou nome)."""
+        item = next((i for i in self.itens if str(i["id"]) == str(valor)), None) or achar_por_nome(self.itens, valor)
         self.item_id = str(item["id"]) if item else ""
         if not item:
             self.saldo_item = 0

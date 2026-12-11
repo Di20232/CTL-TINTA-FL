@@ -40,18 +40,6 @@ def medidor(saldo_txt, minimo_txt, pct, minimo_pct, baixo) -> rx.Component:
     )
 
 
-def busca_lista(itens: list, name: str, placeholder: str, **props) -> rx.Component:
-    """Campo de texto com sugestoes: digitar filtra a lista (datalist do navegador)."""
-    lista = f"lista-{name}"
-    return rx.fragment(
-        rx.input(
-            name=name, list=lista, placeholder=placeholder, required=True,
-            auto_complete=False, width="100%", background=PAPEL, color=TEXTO, **props,
-        ),
-        rx.el.datalist(rx.foreach(itens, lambda i: rx.el.option(value=i["nome"])), id=lista),
-    )
-
-
 def mais_detalhes(*campos) -> rx.Component:
     return rx.el.details(
         rx.el.summary(
