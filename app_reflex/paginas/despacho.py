@@ -5,7 +5,7 @@
 import reflex as rx
 
 from app_reflex.componentes import (
-    bloco, botao, busca_lista, campo, celula, celula_estorno, celula_opcional,
+    bloco, botao, campo, celula, celula_estorno, celula_opcional,
     conteudo_pagina, dialogo_estorno, entrada_texto, layout_pagina, mais_detalhes,
     medidor, page_header, select_de_lista, tabela, toast,
 )
@@ -57,12 +57,15 @@ def _formulario() -> rx.Component:
         # campos travados enquanto aguarda confirmacao: o que se ve e o que sera gravado
         rx.el.fieldset(
             rx.vstack(
-                campo("Filial", busca_lista(page.filiais, "filial", "Digite o nome da filial")),
+                campo("Filial", select_de_lista(
+                    page.filiais, name="filial_id", placeholder="Escolha a filial", required=True,
+                )),
                 campo("Departamento", select_de_lista(
                     page.deptos, name="departamento_id", placeholder="Escolha o departamento", required=True,
                 )),
-                campo("Item", busca_lista(
-                    page.itens, "item", "Digite o nome do item", on_change=page.ao_mudar_item,
+                campo("Item", select_de_lista(
+                    page.itens, name="item_id", placeholder="Escolha o item", required=True,
+                    on_change=page.ao_mudar_item,
                 )),
                 rx.cond(
                     page.saldo_txt != "",

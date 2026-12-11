@@ -5,9 +5,9 @@
 import reflex as rx
 
 from app_reflex.componentes import (
-    bloco, botao, busca_lista, campo, celula, celula_estorno, celula_opcional,
+    bloco, botao, campo, celula, celula_estorno, celula_opcional,
     conteudo_pagina, dialogo_estorno, entrada_texto, layout_pagina, mais_detalhes,
-    medidor, page_header, tabela, toast,
+    medidor, page_header, select_de_lista, tabela, toast,
 )
 from app_reflex.componentes.estilos import OK, PAPEL, SUAVE, TEXTO
 from app_reflex.estados import EntradaState
@@ -33,8 +33,9 @@ def _formulario() -> rx.Component:
     page = EntradaState
     return rx.form.root(
         rx.vstack(
-            campo("Item", busca_lista(
-                page.itens, "item", "Digite o nome do item", on_change=page.ao_mudar_item,
+            campo("Item", select_de_lista(
+                page.itens, name="item_id", placeholder="Escolha o item", required=True,
+                on_change=page.ao_mudar_item,
             )),
             rx.cond(
                 page.saldo_txt != "",
